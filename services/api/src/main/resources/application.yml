@@ -9,6 +9,12 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  servlet:
+    multipart:
+      # Resumes are limited to 5 MiB by ResumeValidator (422 with a field
+      # message); these limits only stop larger requests early (413).
+      max-file-size: 6MB
+      max-request-size: 7MB
   flyway:
     enabled: true
     locations: classpath:db/migration

@@ -7,6 +7,8 @@ export interface ApplicationFormValue {
   phone: string;
   coverLetter: string;
   privacyConsent: boolean;
+  /** Optional resume; sent as the multipart `resume` part. */
+  resume: File | null;
 }
 
 export type ApplicationFieldErrors = Partial<Record<keyof ApplicationFormValue, string>>;
@@ -17,7 +19,16 @@ export const EMPTY_APPLICATION: ApplicationFormValue = {
   phone: '',
   coverLetter: '',
   privacyConsent: false,
+  resume: null,
 };
+
+/** Same limits as ResumeValidator on the server, which also checks the file's content. */
+export const RESUME_MAX_BYTES = 5 * 1024 * 1024;
+export const RESUME_EXTENSIONS = ['pdf', 'docx', 'txt'] as const;
+/** For the file input's `accept` attribute. */
+export const RESUME_ACCEPT =
+  '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain';
+const RESUME_TOO_LARGE = 'The file must be at most 5 MB.';
 
 // Same rules as ApplicationRequest on the server.
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -56,7 +67,41 @@ export function validateApplicationForm(value: ApplicationFormValue): Applicatio
   if (!value.privacyConsent) {
     errors.privacyConsent = 'Agree to the privacy notice to apply.';
   }
+  const resume = validateResumeFile(value.resume);
+  if (resume) {
+    errors.resume = resume;
+  }
   return errors;
+}
+
+/** Name and size checks for the chosen resume; `null` when it is fine or no file is chosen. */
+export function validateResumeFile(file: Pick<File, 'name' | 'size'> | null): string | null {
+  if (!file) {
+    return null;
+  }
+  const dot = file.name.lastIndexOf('.');
+  const extension = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : '';
+  if (!(RESUME_EXTENSIONS as readonly string[]).includes(extension)) {
+    return 'Choose a PDF, Word (.docx) or plain text (.txt) file.';
+  }
+  if (file.size === 0) {
+    return 'The file is empty.';
+  }
+  if (file.size > RESUME_MAX_BYTES) {
+    return RESUME_TOO_LARGE;
+  }
+  return null;
+}
+
+/** Error shown when the server refuses the upload before reading it (413). */
+export const RESUME_TOO_LARGE_MESSAGE = RESUME_TOO_LARGE;
+
+/** File size for people: "830 KB", "1.4 MB". */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** The request body for a valid form; call {@link validateApplicationForm} first. */
@@ -82,7 +127,10 @@ export function applicationErrorsFromApi(fields: { field: string; message: strin
   const errors: ApplicationFieldErrors = {};
   const other: string[] = [];
   for (const { field, message } of fields) {
-    if (FORM_FIELDS.has(field)) {
+    if (field === 'resume') {
+      // The API says e.g. "is not a valid PDF file" or "file name must be at most 255 characters".
+      errors.resume ??= message.startsWith('file name') ? sentence(`The ${message}`) : sentence(`The file ${message}`);
+    } else if (FORM_FIELDS.has(field)) {
       errors[field as keyof ApplicationFormValue] ??= sentence(message);
     } else {
       other.push(`${field} ${message}`);

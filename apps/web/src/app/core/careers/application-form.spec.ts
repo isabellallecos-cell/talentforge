@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   ApplicationFormValue,
   EMPTY_APPLICATION,
+  RESUME_MAX_BYTES,
   applicationErrorsFromApi,
+  formatFileSize,
   toApplicationRequest,
   validateApplicationForm,
+  validateResumeFile,
 } from './application-form';
 
 const VALID: ApplicationFormValue = {
@@ -14,6 +17,7 @@ const VALID: ApplicationFormValue = {
   phone: '',
   coverLetter: '',
   privacyConsent: true,
+  resume: null,
 };
 
 describe('validateApplicationForm', () => {
@@ -71,9 +75,55 @@ describe('applicationErrorsFromApi', () => {
       { field: 'email', message: 'must be a valid email address' },
       { field: 'email', message: 'size must be between 0 and 254' },
       { field: 'privacyConsent', message: 'must be accepted to apply' },
-      { field: 'resume', message: 'is not supported' },
+      { field: 'source', message: 'is not supported' },
     ]);
     expect(errors).toEqual({ email: 'Must be a valid email address.', privacyConsent: 'Must be accepted to apply.' });
-    expect(other).toEqual(['resume is not supported']);
+    expect(other).toEqual(['source is not supported']);
+  });
+
+  it('phrases resume messages about the file', () => {
+    expect(applicationErrorsFromApi([{ field: 'resume', message: 'is not a valid PDF file' }]).errors).toEqual({
+      resume: 'The file is not a valid PDF file.',
+    });
+    expect(applicationErrorsFromApi([{ field: 'resume', message: 'must not contain macros' }]).errors.resume).toBe(
+      'The file must not contain macros.',
+    );
+    expect(
+      applicationErrorsFromApi([{ field: 'resume', message: 'file name must be at most 255 characters' }]).errors
+        .resume,
+    ).toBe('The file name must be at most 255 characters.');
+  });
+});
+
+describe('validateResumeFile', () => {
+  const file = (name: string, size: number) => ({ name, size });
+
+  it('accepts no file and PDF, Word and text files up to 5 MB', () => {
+    expect(validateResumeFile(null)).toBeNull();
+    expect(validateResumeFile(file('cv.pdf', 1))).toBeNull();
+    expect(validateResumeFile(file('My CV.DOCX', 2048))).toBeNull();
+    expect(validateResumeFile(file('cv.txt', RESUME_MAX_BYTES))).toBeNull();
+  });
+
+  it.each([['cv.doc'], ['cv.exe'], ['cv.pdf.exe'], ['cv'], ['.pdf'], ['cv.svg']])('rejects %s', (name) => {
+    expect(validateResumeFile(file(name, 10))).toMatch(/PDF, Word/);
+  });
+
+  it('rejects empty and oversized files', () => {
+    expect(validateResumeFile(file('cv.pdf', 0))).toBe('The file is empty.');
+    expect(validateResumeFile(file('cv.pdf', RESUME_MAX_BYTES + 1))).toBe('The file must be at most 5 MB.');
+  });
+
+  it('is part of the form validation', () => {
+    const resume = new File(['x'], 'cv.exe');
+    expect(Object.keys(validateApplicationForm({ ...VALID, resume }))).toEqual(['resume']);
+  });
+});
+
+describe('formatFileSize', () => {
+  it('uses KB below 1 MB and one decimal above', () => {
+    expect(formatFileSize(10)).toBe('1 KB');
+    expect(formatFileSize(850_000)).toBe('830 KB');
+    expect(formatFileSize(1.4 * 1024 * 1024)).toBe('1.4 MB');
   });
 });

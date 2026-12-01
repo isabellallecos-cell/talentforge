@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,6 +17,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.talentforge.api.application.Applicant;
 import com.talentforge.api.application.ApplicantRepository;
 import com.talentforge.api.application.ApplicationRepository;
+import com.talentforge.api.document.ApplicationDocumentService;
+import com.talentforge.api.document.ResumeFixtures;
+import com.talentforge.api.document.ResumeType;
+import com.talentforge.api.document.ValidatedResume;
 import com.talentforge.api.identity.Organization;
 import com.talentforge.api.identity.OrganizationRepository;
 import com.talentforge.api.posting.JobPosting;
@@ -46,7 +51,9 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -93,6 +100,9 @@ class CareersControllerTest {
 
     @MockitoBean
     private ApplicationRepository applications;
+
+    @MockitoBean
+    private ApplicationDocumentService documents;
 
     private final Map<UUID, JobPosting> stored = new HashMap<>();
     private final Map<String, Applicant> applicantsByKey = new HashMap<>();
@@ -310,6 +320,124 @@ class CareersControllerTest {
         mvc.perform(post("/v1/public/organizations/{s}/jobs/{id}/applications", "northwind-talent", postingId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(application("Ada Example", "ada@example.org")))
+                .andExpect(status().isForbidden());
+        verify(applicants, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
+    }
+
+    private static MockHttpServletRequestBuilder applyWithResume(String slug, UUID postingId, String body,
+            MockMultipartFile... files) {
+        var request = multipart("/v1/public/organizations/{s}/jobs/{id}/applications", slug, postingId)
+                .file(new MockMultipartFile("application", "", MediaType.APPLICATION_JSON_VALUE,
+                        body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        for (MockMultipartFile file : files) {
+            request.file(file);
+        }
+        return request.with(csrf());
+    }
+
+    private static MockMultipartFile resume(String name, String contentType, byte[] content) {
+        return new MockMultipartFile("resume", name, contentType, content);
+    }
+
+    @Test
+    void aResumeIsStoredWithTheApplicationUsingTheDetectedType() throws Exception {
+        UUID postingId = posting(ORG, "Backend Engineer", true);
+
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Ada Example", "ada@example.org"),
+                        resume("C:\\fakepath\\Ada CV.pdf", "text/html", ResumeFixtures.pdf())))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("received"));
+
+        ArgumentCaptor<ValidatedResume> stored = ArgumentCaptor.forClass(ValidatedResume.class);
+        verify(documents).attachResume(eq(ORG), any(), stored.capture(), eq(OffsetDateTime.ofInstant(NOW,
+                ZoneOffset.UTC)));
+        assertThat(stored.getValue().type()).as("the browser's Content-Type is ignored").isEqualTo(ResumeType.PDF);
+        assertThat(stored.getValue().fileName()).isEqualTo("Ada CV.pdf");
+        assertThat(applied).hasSize(1);
+    }
+
+    @Test
+    void multipartApplicationsWithoutAResumeAreAccepted() throws Exception {
+        UUID postingId = posting(ORG, "Backend Engineer", true);
+
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Ada Example", "ada@example.org")))
+                .andExpect(status().isAccepted());
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Bo Example", "bo@example.org"),
+                        resume("", MediaType.APPLICATION_OCTET_STREAM_VALUE, new byte[0])))
+                .andExpect(status().isAccepted());
+
+        assertThat(applied).hasSize(2);
+        verify(documents, never()).attachResume(any(), any(), any(), any());
+    }
+
+    @Test
+    void anInvalidResumeRefusesTheWholeApplication() throws Exception {
+        UUID postingId = posting(ORG, "Backend Engineer", true);
+        byte[] executable = {'M', 'Z', (byte) 0x90, 0, 3, 0};
+
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Ada Example", "ada@example.org"),
+                        resume("cv.pdf", "application/pdf", executable)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("validation_failed"))
+                .andExpect(jsonPath("$.fields[0].field").value("resume"))
+                .andExpect(jsonPath("$.fields[0].message").value("is not a valid PDF file"));
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Ada Example", "ada@example.org"),
+                        resume("cv.exe", "application/pdf", ResumeFixtures.pdf())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[0].message").value("must be a .pdf, .docx or .txt file"));
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Ada Example", "ada@example.org"),
+                        resume("cv.txt", "text/plain", new byte[0])))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[0].message").value("must not be empty"));
+
+        verify(applicants, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
+        verify(documents, never()).attachResume(any(), any(), any(), any());
+    }
+
+    @Test
+    void aRepeatedApplicationDiscardsItsResume() throws Exception {
+        UUID postingId = posting(ORG, "Backend Engineer", true);
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Ada Example", "ada@example.org"),
+                resume("first.txt", "text/plain", ResumeFixtures.text()))).andExpect(status().isAccepted());
+
+        mvc.perform(applyWithResume("northwind-talent", postingId, application("Ada Example", "ada@example.org"),
+                        resume("second.docx", "application/octet-stream", ResumeFixtures.docx())))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("received"));
+
+        ArgumentCaptor<ValidatedResume> stored = ArgumentCaptor.forClass(ValidatedResume.class);
+        verify(documents).attachResume(any(), any(), stored.capture(), any());
+        assertThat(stored.getValue().fileName()).isEqualTo("first.txt");
+    }
+
+    @Test
+    void invalidApplicationPartsAreReportedBeforeTheResumeIsRead() throws Exception {
+        UUID postingId = posting(ORG, "Backend Engineer", true);
+
+        mvc.perform(applyWithResume("northwind-talent", postingId, "{\"fullName\": \"Ada\"}",
+                        resume("cv.pdf", "application/pdf", ResumeFixtures.pdf())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[*].field").value(org.hamcrest.Matchers.contains("email",
+                        "privacyConsent")));
+        mvc.perform(multipart("/v1/public/organizations/{s}/jobs/{id}/applications", "northwind-talent", postingId)
+                        .file(resume("cv.pdf", "application/pdf", ResumeFixtures.pdf())).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("malformed_request"));
+        mvc.perform(post("/v1/public/organizations/{s}/jobs/{id}/applications", "northwind-talent", postingId)
+                        .with(csrf()).contentType(MediaType.TEXT_PLAIN).content("hello"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.code").value("unsupported_media_type"));
+        verify(applicants, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void multipartApplicationsNeedTheCsrfToken() throws Exception {
+        UUID postingId = posting(ORG, "Backend Engineer", true);
+
+        mvc.perform(multipart("/v1/public/organizations/{s}/jobs/{id}/applications", "northwind-talent", postingId)
+                        .file(new MockMultipartFile("application", "", MediaType.APPLICATION_JSON_VALUE,
+                                application("Ada Example", "ada@example.org").getBytes()))
+                        .file(resume("cv.pdf", "application/pdf", ResumeFixtures.pdf())))
                 .andExpect(status().isForbidden());
         verify(applicants, never()).insertIfAbsent(any(), any(), any(), any(), any(), any());
     }

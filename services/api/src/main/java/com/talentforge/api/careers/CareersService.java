@@ -3,6 +3,8 @@ package com.talentforge.api.careers;
 import com.talentforge.api.application.Applicant;
 import com.talentforge.api.application.ApplicantRepository;
 import com.talentforge.api.application.ApplicationRepository;
+import com.talentforge.api.document.ApplicationDocumentService;
+import com.talentforge.api.document.ValidatedResume;
 import com.talentforge.api.identity.Organization;
 import com.talentforge.api.identity.OrganizationRepository;
 import com.talentforge.api.posting.JobPosting;
@@ -13,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,14 +38,17 @@ public class CareersService {
     private final JobPostingRepository postings;
     private final ApplicantRepository applicants;
     private final ApplicationRepository applications;
+    private final ApplicationDocumentService documents;
     private final Clock clock;
 
     public CareersService(OrganizationRepository organizations, JobPostingRepository postings,
-            ApplicantRepository applicants, ApplicationRepository applications, Clock clock) {
+            ApplicantRepository applicants, ApplicationRepository applications,
+            ApplicationDocumentService documents, Clock clock) {
         this.organizations = organizations;
         this.postings = postings;
         this.applicants = applicants;
         this.applications = applications;
+        this.documents = documents;
         this.clock = clock;
     }
 
@@ -70,10 +76,12 @@ public class CareersService {
     /**
      * Stores the applicant (first submission per organization + email wins)
      * and the application (first per applicant + posting wins). A repeat
-     * returns the same receipt and changes nothing.
+     * returns the same receipt and changes nothing; a resume sent with a
+     * repeat is discarded, like the rest of the repeated form.
      */
     @Transactional
-    public ApplicationReceipt apply(String slug, UUID postingId, ApplicationRequest request) {
+    public ApplicationReceipt apply(String slug, UUID postingId, ApplicationRequest request,
+            Optional<ValidatedResume> resume) {
         Organization organization = organization(slug);
         JobPosting posting = postings.findForApplication(organization.getId(), postingId)
                 .filter(JobPosting::isOpen)
@@ -90,6 +98,7 @@ public class CareersService {
         if (created) {
             log.info("application {} received for posting {} in organization {} from applicant {}", applicationId,
                     posting.getId(), organization.getId(), applicant.getId());
+            resume.ifPresent(r -> documents.attachResume(organization.getId(), applicationId, r, now));
         } else {
             log.info("repeat application for posting {} in organization {} from applicant {} ignored",
                     posting.getId(), organization.getId(), applicant.getId());

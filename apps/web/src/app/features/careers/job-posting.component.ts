@@ -9,9 +9,13 @@ import {
   ApplicationFieldErrors,
   ApplicationFormValue,
   EMPTY_APPLICATION,
+  RESUME_ACCEPT,
+  RESUME_TOO_LARGE_MESSAGE,
   applicationErrorsFromApi,
+  formatFileSize,
   toApplicationRequest,
   validateApplicationForm,
+  validateResumeFile,
 } from '../../core/careers/application-form';
 import { ApplicationReceipt, PublicJob } from '../../core/careers/careers.models';
 import { CareersApi } from '../../core/careers/careers.service';
@@ -79,11 +83,23 @@ const CLOSED_MESSAGE = 'This job is no longer open for applications.';
                 [attr.aria-invalid]="!!errors().coverLetter" aria-describedby="coverLetter-error"></textarea>
               @if (errors().coverLetter; as e) { <p id="coverLetter-error" class="field-error">{{ e }}</p> }
             </div>
+            <div class="field wide">
+              <label for="resume">Resume (optional)</label>
+              <input id="resume" name="resume" type="file" [accept]="resumeAccept" (change)="chooseResume($event)"
+                [attr.aria-invalid]="!!errors().resume" aria-describedby="resume-hint resume-error" />
+              <p id="resume-hint" class="hint">
+                @if (value.resume; as file) {
+                  Selected: {{ file.name }} ({{ fileSize(file.size) }}).
+                }
+                PDF, Word (.docx) or plain text, up to 5 MB.
+              </p>
+              @if (errors().resume; as e) { <p id="resume-error" class="field-error">{{ e }}</p> }
+            </div>
             <div class="field wide consent">
               <label>
                 <input id="privacyConsent" name="privacyConsent" type="checkbox" [(ngModel)]="value.privacyConsent"
                   [attr.aria-invalid]="!!errors().privacyConsent" aria-describedby="privacyConsent-error" />
-                I agree that {{ j.organization.name }} stores these details to consider my application. They are
+                I agree that {{ j.organization.name }} stores these details and my resume to consider my application. They are
                 visible to its recruiting team only and can be deleted on request.
               </label>
               @if (errors().privacyConsent; as e) { <p id="privacyConsent-error" class="field-error">{{ e }}</p> }
@@ -110,6 +126,8 @@ export class JobPostingComponent {
 
   readonly employmentTypes = EMPLOYMENT_TYPE_LABELS;
   readonly salary = formatSalary;
+  readonly fileSize = formatFileSize;
+  readonly resumeAccept = RESUME_ACCEPT;
   readonly job = signal<PublicJob | null>(null);
   readonly loadError = signal<string | null>(null);
   readonly errors = signal<ApplicationFieldErrors>({});
@@ -139,6 +157,21 @@ export class JobPostingComponent {
     });
   }
 
+  chooseResume(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+    this.value.resume = file;
+    const problem = validateResumeFile(file);
+    this.errors.update((errors) => {
+      const next = { ...errors };
+      if (problem) {
+        next.resume = problem;
+      } else {
+        delete next.resume;
+      }
+      return next;
+    });
+  }
+
   submit(): void {
     if (this.submitting()) {
       return;
@@ -152,7 +185,7 @@ export class JobPostingComponent {
       return;
     }
     this.submitting.set(true);
-    this.api.apply(this.slug(), this.jobId(), toApplicationRequest(this.value)).subscribe({
+    this.api.apply(this.slug(), this.jobId(), toApplicationRequest(this.value), this.value.resume).subscribe({
       next: (receipt) => {
         this.submitting.set(false);
         this.receipt.set(receipt);
@@ -166,6 +199,10 @@ export class JobPostingComponent {
           const mapped = applicationErrorsFromApi(failure.fields);
           this.errors.set(mapped.errors);
           this.formError.set(['Some fields need attention.', ...mapped.other].join(' '));
+          focusFirstInvalid();
+        } else if (failure.status === 413) {
+          this.errors.set({ resume: RESUME_TOO_LARGE_MESSAGE });
+          this.formError.set('Some fields need attention.');
           focusFirstInvalid();
         } else if (failure.status === 404) {
           this.formError.set(CLOSED_MESSAGE);

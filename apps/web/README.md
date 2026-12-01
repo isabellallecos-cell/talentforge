@@ -54,6 +54,9 @@ The workflow itself is described in `docs/requisitions.md`.
   mirrors the API's rules, maps its 422 field list back, and shows a
   confirmation that receives focus. Try `/careers/northwind-talent` with the
   `demo` profile once a job is published.
+- The optional resume (PDF, .docx or .txt, up to 5 MB) is checked by name and
+  size in the browser; the API checks the content. The form is sent as
+  multipart (`application` JSON part + `resume` file part).
 - Approved requisitions show a **Careers site** panel: publish, view the public
   page, application count, close (`jobs:publish`).
 

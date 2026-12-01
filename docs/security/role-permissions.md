@@ -44,7 +44,9 @@ in one organization and an interviewer in another. The matrix lives in
 | `POST …/requisitions/{rid}/approve`, `…/reject` | `requisitions:approve`, plus the row-level rules in [requisitions.md](../requisitions.md) |
 | `GET /v1/organizations/{id}/jobs` | `requisitions:view` |
 | `POST /v1/organizations/{id}/jobs`, `POST …/jobs/{jid}/close` | `jobs:publish`; only approved requisitions, once each ([careers.md](../careers.md)) |
-| `GET /v1/public/organizations/{slug}/jobs[/{jid}]`, `POST …/{jid}/applications` | nothing (public); open postings only, CSRF still required for the POST |
+| `GET /v1/organizations/{id}/applications/{aid}/documents`, `GET …/documents/{did}/content` | `candidates:view` (admin, recruiter, hiring manager; interviewers get 403) |
+| `DELETE /v1/organizations/{id}/applications/{aid}/documents/{did}` | `candidates:manage` |
+| `GET /v1/public/organizations/{slug}/jobs[/{jid}]`, `POST …/{jid}/applications` (JSON or multipart with a resume) | nothing (public); open postings only, CSRF still required for the POST |
 
 The web app may hide screens using `permissions`, but the API never trusts the
 client: every endpoint repeats the check.

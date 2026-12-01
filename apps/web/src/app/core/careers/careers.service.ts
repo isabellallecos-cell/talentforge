@@ -17,8 +17,17 @@ export class CareersApi {
     return this.http.get<PublicJob>(`${this.base(slug)}/${encodeURIComponent(jobId)}`);
   }
 
-  apply(slug: string, jobId: string, body: ApplicationRequest): Observable<ApplicationReceipt> {
-    return this.http.post<ApplicationReceipt>(`${this.base(slug)}/${encodeURIComponent(jobId)}/applications`, body);
+  /**
+   * Sends the application as multipart: an `application` JSON part and, if
+   * chosen, a `resume` file part. The browser sets the multipart boundary.
+   */
+  apply(slug: string, jobId: string, body: ApplicationRequest, resume: File | null): Observable<ApplicationReceipt> {
+    const form = new FormData();
+    form.append('application', new Blob([JSON.stringify(body)], { type: 'application/json' }));
+    if (resume) {
+      form.append('resume', resume, resume.name);
+    }
+    return this.http.post<ApplicationReceipt>(`${this.base(slug)}/${encodeURIComponent(jobId)}/applications`, form);
   }
 
   private base(slug: string): string {

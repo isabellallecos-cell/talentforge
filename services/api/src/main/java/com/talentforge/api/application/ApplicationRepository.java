@@ -27,6 +27,8 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             @Param("postingId") UUID postingId, @Param("applicantId") UUID applicantId,
             @Param("coverLetter") String coverLetter, @Param("now") OffsetDateTime now);
 
+    boolean existsByOrganizationIdAndId(UUID organizationId, UUID id);
+
     /** Application counts per posting, for the recruiter's posting list. */
     @Query("""
             select a.jobPostingId as postingId, count(a) as total from Application a
