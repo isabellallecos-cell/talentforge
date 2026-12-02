@@ -1,7 +1,12 @@
 package com.talentforge.api.web;
 
 import com.talentforge.api.access.OrganizationNotFoundException;
+import com.talentforge.api.careers.PublicJobNotFoundException;
+import com.talentforge.api.document.DocumentNotFoundException;
+import com.talentforge.api.document.ResumeRejectedException;
 import com.talentforge.api.access.PermissionDeniedException;
+import com.talentforge.api.posting.PostingConflictException;
+import com.talentforge.api.posting.PostingNotFoundException;
 import com.talentforge.api.requisition.ActionNotAllowedException;
 import com.talentforge.api.requisition.InvalidTransitionException;
 import com.talentforge.api.requisition.RequisitionController.InvalidStatusFilterException;
@@ -17,8 +22,12 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -90,5 +99,54 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> actionNotAllowed(ActionNotAllowedException ex) {
         // The caller can already see the requisition, so the reason reveals nothing new.
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ApiError("not_allowed", ex.getMessage()));
+    }
+
+    @ExceptionHandler(PostingNotFoundException.class)
+    ResponseEntity<ApiError> postingNotFound() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiError("not_found", "Job posting not found."));
+    }
+
+    @ExceptionHandler(PostingConflictException.class)
+    ResponseEntity<ApiError> postingConflict(PostingConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(PublicJobNotFoundException.class)
+    ResponseEntity<ApiError> publicJobNotFound() {
+        // Same answer for an unknown organization, an unknown job and a closed job.
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiError("not_found", "This job is not open for applications."));
+    }
+
+    @ExceptionHandler(ResumeRejectedException.class)
+    ResponseEntity<ApiError> resumeRejected(ResumeRejectedException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(new ApiError("validation_failed",
+                "Some fields are invalid.", List.of(new ApiError.FieldIssue("resume", ex.getMessage()))));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiError> uploadTooLarge() {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(new ApiError("file_too_large", "The upload is larger than 5 MB."));
+    }
+
+    @ExceptionHandler({MissingServletRequestPartException.class, MultipartException.class})
+    ResponseEntity<ApiError> malformedMultipart() {
+        return ResponseEntity.badRequest().body(new ApiError("malformed_request",
+                "Send an 'application' JSON part and an optional 'resume' file part."));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    ResponseEntity<ApiError> unsupportedMediaType() {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).body(new ApiError("unsupported_media_type",
+                "Send application/json or multipart/form-data."));
+    }
+
+    @ExceptionHandler(DocumentNotFoundException.class)
+    ResponseEntity<ApiError> documentNotFound() {
+        // Unknown application, unknown document and another organization's document look the same.
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiError("not_found", "Document not found."));
     }
 }
