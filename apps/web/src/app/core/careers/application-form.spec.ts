@@ -55,6 +55,46 @@ describe('validateApplicationForm', () => {
     expect(errors.fullName).toMatch(/120/);
     expect(errors.coverLetter).toMatch(/4000/);
   });
+
+  // Same boundaries as ApplicationRequestValidationTest on the server.
+  it('accepts every field exactly at the API limit', () => {
+    const at254 = `${'a'.repeat(64)}@${'b'.repeat(185)}.org`;
+    expect(at254).toHaveLength(254);
+    expect(
+      validateApplicationForm({
+        ...VALID,
+        fullName: 'x'.repeat(120),
+        email: at254,
+        phone: '1'.repeat(40),
+        coverLetter: 'y'.repeat(4000),
+      }),
+    ).toEqual({});
+    expect(validateApplicationForm({ ...VALID, email: `a${at254}` }).email).toBeDefined();
+  });
+
+  it.each([['ada@example.org'], [' Ada@Example.ORG '], ['ada+jobs@mail.example.co']])('accepts email %s', (email) => {
+    expect(validateApplicationForm({ ...VALID, email })).toEqual({});
+  });
+
+  it.each([['@example.org'], ['ada@example.org, eve@example.org']])(
+    'rejects an empty local part or a list: %s',
+    (email) => {
+      expect(validateApplicationForm({ ...VALID, email }).email).toBeDefined();
+    },
+  );
+
+  it('accepts names in any script but no control characters', () => {
+    expect(validateApplicationForm({ ...VALID, fullName: "Zoë Núñez-O'Brien 李小龍 Дарья" })).toEqual({});
+    for (const fullName of ['Ada\rExample', 'Ada\u0000', 'Ada\u001b[31m', 'Ada\u007f']) {
+      expect(validateApplicationForm({ ...VALID, fullName }).fullName).toBeDefined();
+    }
+  });
+
+  it('allows line breaks in the cover letter only', () => {
+    const coverLetter = 'Dear team,\n\nI build synthetic things.\r\n';
+    expect(validateApplicationForm({ ...VALID, coverLetter })).toEqual({});
+    expect(validateApplicationForm({ ...VALID, phone: '600\n000' }).phone).toBeDefined();
+  });
 });
 
 describe('toApplicationRequest', () => {

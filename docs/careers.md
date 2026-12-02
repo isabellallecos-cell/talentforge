@@ -52,12 +52,23 @@ Public responses never include headcount, the hiring manager, the requisition
 ID or who published the posting. An unknown organization, an unknown posting, a
 posting of another organization and a closed posting all answer the same 404.
 
+Only those three routes are open. Any other method on them (`PUT`, `PATCH`,
+`DELETE`, `POST` on the job list, `GET` on `…/applications`), any deeper path
+under `/v1/public/organizations/{slug}` and every recruiter route above answer
+401 `unauthenticated` without a session; a write without the CSRF token answers
+403 first. Paths with `..`, encoded slashes or `;` parameters are refused with
+400 by Spring Security's firewall. `PublicAccessRulesTest` checks each case and
+that no service is called.
+
 ### Applying
 
 Body: `fullName` (≤120, no control characters), `email` (≤254), optional
 `phone` (≤40, digits and `+ ( ) - .`), optional `coverLetter` (≤4000) and
 `privacyConsent`, which must be `true`. Problems come back as 422
-`validation_failed` with every field listed.
+`validation_failed` with every field listed. Names may use any script;
+line breaks are allowed in the cover letter only. The limits are tested at and
+one past each boundary on both sides (`ApplicationRequestValidationTest`,
+`application-form.spec.ts`).
 
 - **Repeats are safe.** Applicant and application are written with
   `INSERT … ON CONFLICT DO NOTHING`, so retries and concurrent first
@@ -117,9 +128,10 @@ with the JSON body above (`Content-Type: application/json`) and an optional
 
 ## Verified
 
-- 126 JUnit tests (`ResumeValidatorTest`, `ApplicationDocumentControllerTest`,
-  `CareersControllerTest` incl. multipart, `JobPostingControllerTest`, plus the
-  existing suites).
+- 170 JUnit tests (`ResumeValidatorTest`, `ApplicationDocumentControllerTest`,
+  `CareersControllerTest` incl. multipart, `JobPostingControllerTest`,
+  `ApplicationRequestValidationTest`, `PublicAccessRulesTest`, plus the
+  existing suites) and 78 web Vitest tests.
 - Against PostgreSQL 17: Flyway V1–V5 and Hibernate validation; 30 HTTP and
   database checks for postings and applications (publish rules, anonymous
   listing, repeat and 8 concurrent applications → one row each, closed
