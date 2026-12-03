@@ -84,6 +84,8 @@ nav a.active {
 }
 
 main {
+  /* Lets wide content (the pipeline board) scroll inside main instead of widening the page. */
+  min-width: 0;
   padding: 1.5rem;
   outline: none;
 }

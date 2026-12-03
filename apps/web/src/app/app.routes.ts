@@ -6,6 +6,7 @@ import { JobPostingComponent } from './features/careers/job-posting.component';
 import { HomeComponent } from './features/home/home.component';
 import { MembersComponent } from './features/members/members.component';
 import { LoginComponent } from './features/login/login.component';
+import { PipelineBoardComponent } from './features/pipeline/pipeline-board.component';
 import { NotFoundComponent } from './features/not-found/not-found.component';
 import { permissionGuard } from './core/organization/permission.guard';
 import { RequisitionDetailComponent } from './features/requisitions/requisition-detail.component';
@@ -29,6 +30,12 @@ export const routes: Routes = [
         component: MembersComponent,
         canActivate: [permissionGuard('members:view')],
         title: 'Members · TalentForge',
+      },
+      {
+        path: 'pipeline',
+        component: PipelineBoardComponent,
+        canActivate: [permissionGuard('candidates:view')],
+        title: 'Pipeline · TalentForge',
       },
       {
         path: 'requisitions',

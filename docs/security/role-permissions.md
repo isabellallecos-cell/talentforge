@@ -46,7 +46,7 @@ in one organization and an interviewer in another. The matrix lives in
 | `POST /v1/organizations/{id}/jobs`, `POST …/jobs/{jid}/close` | `jobs:publish`; only approved requisitions, once each ([careers.md](../careers.md)) |
 | `GET /v1/organizations/{id}/applications/{aid}/documents`, `GET …/documents/{did}/content` | `candidates:view` (admin, recruiter, hiring manager; interviewers get 403) |
 | `DELETE /v1/organizations/{id}/applications/{aid}/documents/{did}` | `candidates:manage` |
-| `GET /v1/organizations/{id}/applications/{aid}`, `GET …/{aid}/stage-transitions` | `candidates:view` |
+| `GET /v1/organizations/{id}/applications/{aid}`, `GET …/{aid}/stage-transitions`, `GET /v1/organizations/{id}/jobs/{pid}/applications` | `candidates:view` |
 | `POST /v1/organizations/{id}/applications/{aid}/stage` | `candidates:manage`; moves and reasons in [pipeline.md](../pipeline.md) |
 | `GET /v1/public/organizations/{slug}/jobs[/{jid}]`, `POST …/{jid}/applications` (JSON or multipart with a resume) | nothing (public); open postings only, CSRF still required for the POST |
 

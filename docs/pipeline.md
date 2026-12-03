@@ -40,6 +40,7 @@ rejection. The rules live in `ApplicationPipeline` (no I/O, unit tested in
 | `GET /v1/organizations/{id}/applications/{aid}` | `candidates:view` | Application with applicant contact details, `stage`, `stageChangedAt`, `version` and `allowedStages` (the moves the caller can make now; empty without `candidates:manage`) |
 | `POST /v1/organizations/{id}/applications/{aid}/stage` | `candidates:manage` | Body `{stage, version, reason?}` → the updated application |
 | `GET /v1/organizations/{id}/applications/{aid}/stage-transitions` | `candidates:view` | History in version order: `fromStage`, `toStage`, `actor {id, displayName}`, `reason`, `version`, `at` |
+| `GET /v1/organizations/{id}/jobs/{pid}/applications[?stage=]` | `candidates:view` | Pipeline board for one posting: `posting {id, title, status}`, `counts` for all seven stages (whole posting, whatever the filter), `applications` (cards: applicant name only, `stage`, `stageChangedAt`, `submittedAt`, `version`, `allowedStages`; longest in stage first; at most 500, then `truncated: true`). Unknown stage → 422, unknown posting → 404 |
 
 Errors: unknown application or another organization's → 404; unknown stage,
 missing version, missing reason or a reason over 2000 characters → 422
@@ -47,3 +48,16 @@ missing version, missing reason or a reason over 2000 characters → 422
 `invalid_transition`; an older `version` than stored, or a concurrent move
 detected at write time → 409 `stale_version` (nothing is written). Logs carry
 IDs and stage names only — never applicant details or reasons.
+
+## Pipeline board (web)
+
+`/pipeline?posting=&stage=` shows one column per stage for the chosen posting
+(default: the first open one). Each card offers exactly the card's
+`allowedStages` as buttons — forward first, then back, reject and withdraw —
+so the board works from the keyboard; there is no drag and drop. Moves that
+need a reason open an inline reason field (the browser mirrors the reason
+rule; the API checks again). Every move sends the card's `version`; on
+`stale_version` or `invalid_transition` the board reloads and says the card
+was changed by someone else. Hiring managers see the board without buttons;
+interviewers have no Pipeline link and get 403 from the API. Cards show names
+only — contact details stay on the application.
