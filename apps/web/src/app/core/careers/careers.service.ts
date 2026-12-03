@@ -40,6 +40,10 @@ export class CareersApi {
 export class JobPostingsApi {
   private readonly http = inject(HttpClient);
 
+  list(organizationId: string): Observable<JobPosting[]> {
+    return this.http.get<JobPosting[]>(this.base(organizationId));
+  }
+
   forRequisition(organizationId: string, requisitionId: string): Observable<JobPosting[]> {
     return this.http.get<JobPosting[]>(this.base(organizationId), {
       params: new HttpParams().set('requisitionId', requisitionId),

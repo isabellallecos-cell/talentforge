@@ -3,9 +3,11 @@ import { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './core/auth/auth.guards';
 import { CareersListComponent } from './features/careers/careers-list.component';
 import { JobPostingComponent } from './features/careers/job-posting.component';
+import { ApplicationInterviewsComponent } from './features/interviews/application-interviews.component';
 import { HomeComponent } from './features/home/home.component';
 import { MembersComponent } from './features/members/members.component';
 import { LoginComponent } from './features/login/login.component';
+import { PipelineBoardComponent } from './features/pipeline/pipeline-board.component';
 import { NotFoundComponent } from './features/not-found/not-found.component';
 import { permissionGuard } from './core/organization/permission.guard';
 import { RequisitionDetailComponent } from './features/requisitions/requisition-detail.component';
@@ -29,6 +31,18 @@ export const routes: Routes = [
         component: MembersComponent,
         canActivate: [permissionGuard('members:view')],
         title: 'Members · TalentForge',
+      },
+      {
+        path: 'pipeline',
+        component: PipelineBoardComponent,
+        canActivate: [permissionGuard('candidates:view')],
+        title: 'Pipeline · TalentForge',
+      },
+      {
+        path: 'pipeline/applications/:applicationId/interviews',
+        component: ApplicationInterviewsComponent,
+        canActivate: [permissionGuard('candidates:view')],
+        title: 'Interviews · TalentForge',
       },
       {
         path: 'requisitions',

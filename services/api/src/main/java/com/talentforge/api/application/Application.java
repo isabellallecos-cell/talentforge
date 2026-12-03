@@ -11,7 +11,8 @@ import java.util.UUID;
 /**
  * One applicant's application to one job posting. Created through
  * {@link ApplicationRepository#insertIfAbsent}, so a repeated submission keeps
- * the first application. Every application starts as {@code submitted}.
+ * the first application. Every application starts as {@code submitted};
+ * staff move it through {@link ApplicationPipeline} with {@link #moveTo}.
  */
 @Entity
 @Table(name = "applications")
@@ -30,7 +31,10 @@ public class Application {
     private UUID applicantId;
 
     @Column(nullable = false)
-    private String status;
+    private ApplicationStage stage;
+
+    @Column(name = "stage_changed_at", nullable = false)
+    private OffsetDateTime stageChangedAt;
 
     @Column(nullable = false, updatable = false)
     private String source;
@@ -70,8 +74,27 @@ public class Application {
         return applicantId;
     }
 
-    public String getStatus() {
-        return status;
+    public ApplicationStage getStage() {
+        return stage;
+    }
+
+    public OffsetDateTime getStageChangedAt() {
+        return stageChangedAt;
+    }
+
+    public OffsetDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    /** Sets the new stage; the caller has already checked the move with {@link ApplicationPipeline}. */
+    public void moveTo(ApplicationStage to, OffsetDateTime now) {
+        this.stage = to;
+        this.stageChangedAt = now;
+        this.updatedAt = now;
     }
 
     public String getSource() {
