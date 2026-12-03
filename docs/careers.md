@@ -16,7 +16,7 @@ applications ──0..1──▶ application_documents (resume)
 |---|---|
 | `job_postings` | One per requisition (`UNIQUE (requisition_id)`), same-organization FK to the requisition. Title, department, location, type, salary and description are **copied at publish time**, so later requisition edits do not change what applicants saw. `status` is `open` or `closed`; a closed posting must record who closed it and when. Optimistic `version`. |
 | `applicants` | Per organization: `UNIQUE (organization_id, email)`, email stored lower-cased and trimmed (CHECK). The same person applying to two organizations is two unrelated rows. |
-| `applications` | `UNIQUE (job_posting_id, applicant_id)`; composite FKs keep the posting and the applicant in the application's organization. `status` is only `submitted` until the stage state machine arrives; `consented_at` is required. |
+| `applications` | `UNIQUE (job_posting_id, applicant_id)`; composite FKs keep the posting and the applicant in the application's organization. `consented_at` is required. Since V6 the column is `stage` (see [pipeline.md](pipeline.md)). |
 
 Flyway V5 adds `application_documents`:
 

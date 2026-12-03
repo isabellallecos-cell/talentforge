@@ -1,6 +1,9 @@
 package com.talentforge.api.web;
 
 import com.talentforge.api.access.OrganizationNotFoundException;
+import com.talentforge.api.application.ApplicationNotFoundException;
+import com.talentforge.api.application.ApplicationValidationException;
+import com.talentforge.api.application.StageChangeException;
 import com.talentforge.api.careers.PublicJobNotFoundException;
 import com.talentforge.api.document.DocumentNotFoundException;
 import com.talentforge.api.document.ResumeRejectedException;
@@ -148,5 +151,23 @@ public class ApiExceptionHandler {
         // Unknown application, unknown document and another organization's document look the same.
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ApiError("not_found", "Document not found."));
+    }
+
+    @ExceptionHandler(ApplicationNotFoundException.class)
+    ResponseEntity<ApiError> applicationNotFound() {
+        // Unknown application and another organization's application look the same.
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiError("not_found", "Application not found."));
+    }
+
+    @ExceptionHandler(StageChangeException.class)
+    ResponseEntity<ApiError> stageChangeConflict(StageChangeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(ApplicationValidationException.class)
+    ResponseEntity<ApiError> invalidApplicationRequest(ApplicationValidationException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
     }
 }

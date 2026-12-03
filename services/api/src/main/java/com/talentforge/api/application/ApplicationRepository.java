@@ -3,6 +3,7 @@ package com.talentforge.api.application;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -17,9 +18,9 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
      */
     @Modifying
     @Query(value = """
-            INSERT INTO applications (id, organization_id, job_posting_id, applicant_id, status, source,
-                                      cover_letter, consented_at, submitted_at, updated_at, version)
-            VALUES (:id, :organizationId, :postingId, :applicantId, 'submitted', 'careers_site',
+            INSERT INTO applications (id, organization_id, job_posting_id, applicant_id, stage, stage_changed_at,
+                                      source, cover_letter, consented_at, submitted_at, updated_at, version)
+            VALUES (:id, :organizationId, :postingId, :applicantId, 'submitted', :now, 'careers_site',
                     :coverLetter, :now, :now, :now, 0)
             ON CONFLICT (job_posting_id, applicant_id) DO NOTHING
             """, nativeQuery = true)
@@ -28,6 +29,8 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
             @Param("coverLetter") String coverLetter, @Param("now") OffsetDateTime now);
 
     boolean existsByOrganizationIdAndId(UUID organizationId, UUID id);
+
+    Optional<Application> findByOrganizationIdAndId(UUID organizationId, UUID id);
 
     /** Application counts per posting, for the recruiter's posting list. */
     @Query("""
