@@ -7,6 +7,9 @@ import com.talentforge.api.application.StageChangeException;
 import com.talentforge.api.careers.PublicJobNotFoundException;
 import com.talentforge.api.document.DocumentNotFoundException;
 import com.talentforge.api.document.ResumeRejectedException;
+import com.talentforge.api.interview.InterviewConflictException;
+import com.talentforge.api.interview.InterviewNotFoundException;
+import com.talentforge.api.interview.InterviewValidationException;
 import com.talentforge.api.access.PermissionDeniedException;
 import com.talentforge.api.posting.PostingConflictException;
 import com.talentforge.api.posting.PostingNotFoundException;
@@ -167,6 +170,24 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApplicationValidationException.class)
     ResponseEntity<ApiError> invalidApplicationRequest(ApplicationValidationException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
+    }
+
+    @ExceptionHandler(InterviewNotFoundException.class)
+    ResponseEntity<ApiError> interviewNotFound() {
+        // Unknown, another organization's, and not assigned to an interviewer all look the same.
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ApiError("not_found", "Interview not found."));
+    }
+
+    @ExceptionHandler(InterviewConflictException.class)
+    ResponseEntity<ApiError> interviewConflict(InterviewConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(InterviewValidationException.class)
+    ResponseEntity<ApiError> invalidInterviewRequest(InterviewValidationException ex) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
                 .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
     }

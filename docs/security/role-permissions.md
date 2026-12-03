@@ -48,6 +48,10 @@ in one organization and an interviewer in another. The matrix lives in
 | `DELETE /v1/organizations/{id}/applications/{aid}/documents/{did}` | `candidates:manage` |
 | `GET /v1/organizations/{id}/applications/{aid}`, `GET …/{aid}/stage-transitions`, `GET /v1/organizations/{id}/jobs/{pid}/applications` | `candidates:view` |
 | `POST /v1/organizations/{id}/applications/{aid}/stage` | `candidates:manage`; moves and reasons in [pipeline.md](../pipeline.md) |
+| `POST /v1/organizations/{id}/applications/{aid}/interviews`, `POST …/interviews/{iid}/cancel` | `candidates:manage` ([interviews.md](../interviews.md)) |
+| `GET /v1/organizations/{id}/applications/{aid}/interviews` | `candidates:view` |
+| `GET /v1/organizations/{id}/interviews/mine` | `interviews:view-assigned`; only the caller's own interviews |
+| `GET /v1/organizations/{id}/interviews/{iid}` | `candidates:view`, or `interviews:view-assigned` when assigned; otherwise 404 |
 | `GET /v1/public/organizations/{slug}/jobs[/{jid}]`, `POST …/{jid}/applications` (JSON or multipart with a resume) | nothing (public); open postings only, CSRF still required for the POST |
 
 The web app may hide screens using `permissions`, but the API never trusts the
