@@ -78,11 +78,12 @@ public class InterviewService {
     private final JobPostingRepository postings;
     private final MembershipRepository memberships;
     private final UserAccountRepository users;
+    private final SchedulingLocks locks;
     private final Clock clock;
 
     public InterviewService(OrganizationAccess access, InterviewRepository interviews,
             ApplicationRepository applications, ApplicantRepository applicants, JobPostingRepository postings,
-            MembershipRepository memberships, UserAccountRepository users, Clock clock) {
+            MembershipRepository memberships, UserAccountRepository users, SchedulingLocks locks, Clock clock) {
         this.access = access;
         this.interviews = interviews;
         this.applications = applications;
@@ -90,6 +91,7 @@ public class InterviewService {
         this.postings = postings;
         this.memberships = memberships;
         this.users = users;
+        this.locks = locks;
         this.clock = clock;
     }
 
@@ -103,6 +105,14 @@ public class InterviewService {
         Validated v = validate(organizationId, request, now);
         if (!SCHEDULABLE.contains(application.getStage())) {
             throw InterviewConflictException.applicationNotSchedulable(application.getStage().dbValue());
+        }
+        // Held until commit: a concurrent booking of the same people waits here and then sees this one.
+        locks.lock(organizationId, v.interviewerIds(), application.getApplicantId());
+        List<SchedulingConflict> conflicts = conflicts(organizationId, application.getApplicantId(), v);
+        if (!conflicts.isEmpty()) {
+            log.info("interview for application {} refused: {} scheduling conflict(s), user {} in organization {}",
+                    applicationId, conflicts.size(), userId, organizationId);
+            throw new SchedulingConflictException(conflicts);
         }
         Interview interview = interviews.save(new Interview(organizationId, applicationId, v.title(), v.format(),
                 v.location(), v.startsAt(), v.endsAt(), v.zone().getId(), v.interviewerIds(), userId, now));
@@ -165,6 +175,50 @@ public class InterviewService {
         }
         log.info("interview {} cancelled by user {} in organization {}", interviewId, userId, organizationId);
         return toResponses(List.of(interview)).get(0);
+    }
+
+    /**
+     * Interviewer clashes first (by interviewer name, then time), then the
+     * candidate's. Intervals are half-open, so back-to-back interviews pass.
+     */
+    private List<SchedulingConflict> conflicts(UUID organizationId, UUID applicantId, Validated v) {
+        List<Interview> busyInterviewers = interviews.findOverlappingForInterviewers(organizationId,
+                v.interviewerIds(), v.startsAt(), v.endsAt());
+        List<Interview> busyCandidate = interviews.findOverlappingForApplicant(organizationId, applicantId,
+                v.startsAt(), v.endsAt());
+        if (busyInterviewers.isEmpty() && busyCandidate.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, String> names = users.findAllById(v.interviewerIds()).stream()
+                .collect(Collectors.toMap(UserAccount::getId, UserAccount::getDisplayName, (a, b) -> a));
+        List<SchedulingConflict> interviewerClashes = new ArrayList<>();
+        for (Interview other : busyInterviewers) {
+            for (InterviewerRef ref : other.getInterviewers()) {
+                if (v.interviewerIds().contains(ref.getUserId())) {
+                    interviewerClashes.add(clash(SchedulingConflict.INTERVIEWER_BUSY,
+                            new PersonRef(ref.getUserId(), names.get(ref.getUserId())), other, v.zone()));
+                }
+            }
+        }
+        interviewerClashes.sort(Comparator
+                .comparing((SchedulingConflict c) -> c.person().displayName() == null ? "" : c.person().displayName(),
+                        String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(c -> c.person().id())
+                .thenComparing(SchedulingConflict::startsAt)
+                .thenComparing(SchedulingConflict::interviewId));
+        List<SchedulingConflict> result = new ArrayList<>(interviewerClashes);
+        busyCandidate.stream()
+                .sorted(Comparator.comparing(Interview::getStartsAt).thenComparing(Interview::getId))
+                .forEach(other -> result.add(clash(SchedulingConflict.CANDIDATE_BUSY, null, other, v.zone())));
+        return result;
+    }
+
+    private static SchedulingConflict clash(String reason, PersonRef person, Interview other, ZoneId zone) {
+        return new SchedulingConflict(reason, person, other.getId(),
+                other.getStartsAt().withOffsetSameInstant(ZoneOffset.UTC),
+                other.getEndsAt().withOffsetSameInstant(ZoneOffset.UTC),
+                other.getStartsAt().atZoneSameInstant(zone).toLocalDateTime(),
+                other.getEndsAt().atZoneSameInstant(zone).toLocalDateTime());
     }
 
     private record Validated(String title, InterviewFormat format, String location, ZoneId zone,

@@ -3,6 +3,7 @@ import { Routes } from '@angular/router';
 import { authGuard, guestGuard } from './core/auth/auth.guards';
 import { CareersListComponent } from './features/careers/careers-list.component';
 import { JobPostingComponent } from './features/careers/job-posting.component';
+import { ApplicationInterviewsComponent } from './features/interviews/application-interviews.component';
 import { HomeComponent } from './features/home/home.component';
 import { MembersComponent } from './features/members/members.component';
 import { LoginComponent } from './features/login/login.component';
@@ -36,6 +37,12 @@ export const routes: Routes = [
         component: PipelineBoardComponent,
         canActivate: [permissionGuard('candidates:view')],
         title: 'Pipeline · TalentForge',
+      },
+      {
+        path: 'pipeline/applications/:applicationId/interviews',
+        component: ApplicationInterviewsComponent,
+        canActivate: [permissionGuard('candidates:view')],
+        title: 'Interviews · TalentForge',
       },
       {
         path: 'requisitions',

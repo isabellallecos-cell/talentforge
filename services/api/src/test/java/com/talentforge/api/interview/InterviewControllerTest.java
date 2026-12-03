@@ -113,6 +113,9 @@ class InterviewControllerTest {
     @MockitoBean
     private InterviewRepository interviews;
 
+    @MockitoBean
+    private SchedulingLocks locks;
+
     private Application application;
     private final Map<UUID, Interview> stored = new LinkedHashMap<>();
 
@@ -192,6 +195,24 @@ class InterviewControllerTest {
                     .sorted(Comparator.comparing(Interview::getStartsAt))
                     .toList();
         });
+        when(interviews.findOverlappingForInterviewers(eq(ORG), anyCollection(), any(), any())).thenAnswer(call -> {
+            java.util.Collection<UUID> users = call.getArgument(1);
+            return stored.values().stream()
+                    .filter(i -> users.stream().anyMatch(i::isAssigned))
+                    .filter(i -> overlaps(i, call.getArgument(2), call.getArgument(3)))
+                    .toList();
+        });
+        // Every stored interview belongs to APPLICATION, i.e. to APPLICANT.
+        when(interviews.findOverlappingForApplicant(eq(ORG), any(), any(), any())).thenAnswer(call ->
+                APPLICANT.equals(call.getArgument(1))
+                        ? stored.values().stream()
+                                .filter(i -> overlaps(i, call.getArgument(2), call.getArgument(3))).toList()
+                        : List.of());
+    }
+
+    private static boolean overlaps(Interview i, OffsetDateTime start, OffsetDateTime end) {
+        return i.getStatus() == InterviewStatus.SCHEDULED && i.getStartsAt().isBefore(end)
+                && i.getEndsAt().isAfter(start);
     }
 
     private static <T> T newInstance(Class<T> type) throws Exception {
@@ -442,5 +463,83 @@ class InterviewControllerTest {
         cancel(ADMIN, scheduled(), 0, "Clash")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("stale_version"));
+    }
+
+    @Test
+    void anInterviewerWhoIsAlreadyBookedIsAConflictWithTheClashInTheRequestedZone() throws Exception {
+        // 09:00–10:00 Madrid = 08:00–09:00 UTC.
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 60, INTERVIEWER)).andExpect(status().isCreated());
+        UUID existing = scheduled();
+        when(interviews.findOverlappingForApplicant(any(), any(), any(), any())).thenReturn(List.of());
+
+        // 04:30 Bogota = 09:30 UTC: overlaps the last 30 minutes.
+        schedule(RECRUITER, body("2026-03-17T03:30", "America/Bogota", 60, INTERVIEWER_2, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("scheduling_conflict"))
+                .andExpect(jsonPath("$.conflicts.length()").value(1))
+                .andExpect(jsonPath("$.conflicts[0].reason").value("interviewer_busy"))
+                .andExpect(jsonPath("$.conflicts[0].person.id").value(INTERVIEWER.toString()))
+                .andExpect(jsonPath("$.conflicts[0].interviewId").value(existing.toString()))
+                .andExpect(jsonPath("$.conflicts[0].startsAt").value("2026-03-17T08:00:00Z"))
+                .andExpect(jsonPath("$.conflicts[0].endsAt").value("2026-03-17T09:00:00Z"))
+                .andExpect(jsonPath("$.conflicts[0].localStart").value("2026-03-17T03:00:00"))
+                .andExpect(jsonPath("$.conflicts[0].localEnd").value("2026-03-17T04:00:00"))
+                // Nothing about the other interview beyond its ID and times.
+                .andExpect(jsonPath("$.conflicts[0].title").doesNotExist())
+                .andExpect(jsonPath("$.conflicts[0].candidate").doesNotExist());
+        assertThat(stored).hasSize(1);
+
+        // Another interviewer at the same time is fine.
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 60, INTERVIEWER_2)).andExpect(status().isCreated());
+    }
+
+    @Test
+    void theCandidateCannotBeInTwoInterviewsAtOnce() throws Exception {
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 60, INTERVIEWER)).andExpect(status().isCreated());
+        UUID existing = scheduled();
+        schedule(ADMIN, body("2026-03-17T09:15", "Europe/Madrid", 30, INTERVIEWER_2))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts.length()").value(1))
+                .andExpect(jsonPath("$.conflicts[0].reason").value("candidate_busy"))
+                .andExpect(jsonPath("$.conflicts[0].person").doesNotExist())
+                .andExpect(jsonPath("$.conflicts[0].interviewId").value(existing.toString()));
+        // Same interviewer and same candidate: both clashes, interviewer first.
+        schedule(ADMIN, body("2026-03-17T08:30", "Europe/Madrid", 60, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts.length()").value(2))
+                .andExpect(jsonPath("$.conflicts[0].reason").value("interviewer_busy"))
+                .andExpect(jsonPath("$.conflicts[1].reason").value("candidate_busy"));
+        assertThat(stored).hasSize(1);
+    }
+
+    @Test
+    void backToBackInterviewsAndCancelledSlotsAreFree() throws Exception {
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 60, INTERVIEWER)).andExpect(status().isCreated());
+        UUID first = scheduled();
+        schedule(RECRUITER, body("2026-03-17T10:00", "Europe/Madrid", 60, INTERVIEWER)).andExpect(status().isCreated());
+        schedule(RECRUITER, body("2026-03-17T08:00", "Europe/Madrid", 60, INTERVIEWER)).andExpect(status().isCreated());
+        schedule(RECRUITER, body("2026-03-17T09:30", "Europe/Madrid", 15, INTERVIEWER_2))
+                .andExpect(status().isConflict());
+        cancel(RECRUITER, first, 0, "Moved").andExpect(status().isOk());
+        schedule(RECRUITER, body("2026-03-17T09:30", "Europe/Madrid", 15, INTERVIEWER_2))
+                .andExpect(status().isCreated());
+        assertThat(stored).hasSize(4);
+    }
+
+    @Test
+    void locksAreTakenBeforeLookingForConflictsAndOnlyForValidRequests() throws Exception {
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 60, INTERVIEWER_2, INTERVIEWER))
+                .andExpect(status().isCreated());
+        var order = org.mockito.Mockito.inOrder(locks, interviews);
+        order.verify(locks).lock(eq(ORG), eq(java.util.Set.of(INTERVIEWER, INTERVIEWER_2)), eq(APPLICANT));
+        order.verify(interviews).findOverlappingForInterviewers(eq(ORG), anyCollection(), any(), any());
+        order.verify(interviews).save(any(Interview.class));
+
+        org.mockito.Mockito.clearInvocations(locks);
+        schedule(RECRUITER, body("2026-03-29T02:30", "Europe/Madrid", 60, INTERVIEWER))
+                .andExpect(status().isUnprocessableEntity());
+        schedule(MANAGER, body("2026-03-18T09:00", "Europe/Madrid", 60, INTERVIEWER))
+                .andExpect(status().isForbidden());
+        verify(locks, never()).lock(any(), any(), any());
     }
 }

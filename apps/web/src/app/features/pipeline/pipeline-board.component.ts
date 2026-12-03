@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { JobPosting } from '../../core/careers/careers.models';
 import { JobPostingsApi } from '../../core/careers/careers.service';
@@ -35,7 +35,7 @@ interface PendingMove {
  */
 @Component({
   selector: 'tf-pipeline-board',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, FormsModule, RouterLink],
   template: `
     <div class="page-header">
       <h1>Pipeline</h1>
@@ -99,6 +99,8 @@ interface PendingMove {
                         Applied {{ card.submittedAt | date: 'mediumDate' }} ·
                         <span [title]="card.stageChangedAt | date: 'medium'">in stage {{ inStage(card) }}</span>
                       </span>
+                      <a class="sub" [routerLink]="['/pipeline/applications', card.id, 'interviews']"
+                        [attr.aria-label]="'Interviews: ' + card.applicant.fullName">Interviews</a>
                       @if (pending(); as move) {
                         @if (move.cardId === card.id) {
                           <form class="move-form" (ngSubmit)="confirm(card, move.option)">

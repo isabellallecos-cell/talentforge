@@ -10,6 +10,7 @@ import com.talentforge.api.document.ResumeRejectedException;
 import com.talentforge.api.interview.InterviewConflictException;
 import com.talentforge.api.interview.InterviewNotFoundException;
 import com.talentforge.api.interview.InterviewValidationException;
+import com.talentforge.api.interview.SchedulingConflictException;
 import com.talentforge.api.access.PermissionDeniedException;
 import com.talentforge.api.posting.PostingConflictException;
 import com.talentforge.api.posting.PostingNotFoundException;
@@ -190,5 +191,11 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> invalidInterviewRequest(InterviewValidationException ex) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
                 .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
+    }
+
+    @ExceptionHandler(SchedulingConflictException.class)
+    ResponseEntity<SchedulingConflictException.Body> schedulingConflict(SchedulingConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new SchedulingConflictException.Body(
+                "scheduling_conflict", ex.getMessage(), ex.getConflicts()));
     }
 }

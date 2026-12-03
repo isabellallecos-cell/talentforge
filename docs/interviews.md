@@ -50,7 +50,72 @@ The rules live in `InterviewTimes` (no I/O, unit tested in `InterviewTimesTest`)
 
 An interview can only be scheduled while the application is in `screening`,
 `interview` or `offer` — otherwise **409 `application_not_schedulable`**.
-Overlap checks between interviews come with conflict detection.
+
+## Conflicts
+
+Before an interview is stored, the API looks for **scheduled** interviews in
+the same organization that overlap the requested slot:
+
+- **`interviewer_busy`** — one of the chosen interviewers is already in an
+  interview at that time (one entry per interviewer and interview);
+- **`candidate_busy`** — the candidate already has an interview at that time,
+  for this application or another application of the same applicant.
+
+Slots are half-open (`[start, end)`): an interview ending at 10:00 and one
+starting at 10:00 do not clash. Cancelled interviews never block a slot.
+Interviews in other organizations are not considered, even when a person is a
+member of both.
+
+A clash is refused with **409 `scheduling_conflict`** and the full list, local
+times on the clock of the time zone used in the request:
+
+```json
+{
+  "code": "scheduling_conflict",
+  "message": "The interview overlaps 1 scheduled interview(s) of the same people. …",
+  "conflicts": [
+    {
+      "reason": "interviewer_busy",
+      "person": { "id": "…", "displayName": "Indy Interviewer" },
+      "interviewId": "…",
+      "startsAt": "2027-02-10T08:00:00Z",
+      "endsAt": "2027-02-10T09:00:00Z",
+      "localStart": "2027-02-10T03:00:00",
+      "localEnd": "2027-02-10T04:00:00"
+    }
+  ]
+}
+```
+
+Only the other interview's ID and times are returned — not its candidate,
+title or location. Interviewer clashes come first (by name, then time), then
+the candidate's.
+
+**Concurrency.** Two recruiters booking the same person at the same moment
+cannot both succeed: after validation the request takes a PostgreSQL
+transaction-scoped advisory lock for every interviewer and for the applicant
+(`SchedulingLocks`, keys in ascending order so requests never deadlock), then
+checks for overlaps and inserts. A concurrent request for any of the same
+people waits for the first to commit and then sees its interview.
+
+## Web app
+
+`/pipeline/applications/{aid}/interviews` (link "Interviews" on every pipeline
+card; `candidates:view`) lists the application's interviews in their own time
+zones. Recruiters and admins also get:
+
+- a scheduling form — date, start time and duration on the wall clock of a
+  chosen IANA zone (the browser's zone is preselected), format, location and
+  1–5 interviewers from the members list; field rules are checked before
+  sending and server 422 messages (for example a time skipped by a clock
+  change) appear under the start time;
+- the list of clashes from a 409, one sentence per clash, in the zone that was
+  requested;
+- a cancel button per scheduled interview that asks for a reason; a stale
+  version reloads the list.
+
+The form is only offered while the application is in screening, interview or
+offer. Hiring managers see the list read-only.
 
 ## Routes
 
