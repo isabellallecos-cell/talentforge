@@ -527,6 +527,108 @@ class InterviewControllerTest {
     }
 
     @Test
+    void clashesAreFoundOnInstantsNotOnWallClockTimes() throws Exception {
+        // 09:00 Madrid = 08:00 UTC; 09:00 Bogota = 14:00 UTC.
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 60, INTERVIEWER)).andExpect(status().isCreated());
+        schedule(RECRUITER, body("2026-03-17T09:00", "America/Bogota", 60, INTERVIEWER))
+                .andExpect(status().isCreated());
+        // 03:00 Bogota = 08:00 UTC: a different wall clock, the same moment.
+        schedule(RECRUITER, body("2026-03-17T03:00", "America/Bogota", 60, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts[0].reason").value("interviewer_busy"))
+                .andExpect(jsonPath("$.conflicts[0].localStart").value("2026-03-17T03:00:00"));
+        assertThat(stored).hasSize(2);
+    }
+
+    @Test
+    void zonesThatChangeClocksOnDifferentDatesStillClashOnTheSameMoment() throws Exception {
+        // 17 March: New York is already on summer time (UTC-4), Madrid not yet (UTC+1) — 5 hours apart, not 6.
+        schedule(RECRUITER, body("2026-03-17T15:00", "Europe/Madrid", 60, INTERVIEWER)).andExpect(status().isCreated());
+        UUID existing = scheduled();
+        when(interviews.findOverlappingForApplicant(any(), any(), any(), any())).thenReturn(List.of());
+
+        schedule(RECRUITER, body("2026-03-17T10:00", "America/New_York", 30, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts[0].interviewId").value(existing.toString()))
+                .andExpect(jsonPath("$.conflicts[0].startsAt").value("2026-03-17T14:00:00Z"))
+                .andExpect(jsonPath("$.conflicts[0].localStart").value("2026-03-17T10:00:00"))
+                .andExpect(jsonPath("$.conflicts[0].localEnd").value("2026-03-17T11:00:00"));
+        // A fixed six-hour difference would put this at 09:00–10:00 Madrid; it really ends as the other starts.
+        schedule(RECRUITER, body("2026-03-17T09:00", "America/New_York", 60, INTERVIEWER))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.endsAt").value("2026-03-17T14:00:00Z"));
+    }
+
+    @Test
+    void aClashAcrossTheAutumnClockChangeIsReportedWithItsRealLength() throws Exception {
+        // 01:30 Madrid summer time (UTC+2) on 25 October, two real hours: ends 02:30 winter time (UTC+1).
+        schedule(RECRUITER, body("2026-10-25T01:30", "Europe/Madrid", 120, INTERVIEWER))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.startsAt").value("2026-10-24T23:30:00Z"))
+                .andExpect(jsonPath("$.endsAt").value("2026-10-25T01:30:00Z"))
+                .andExpect(jsonPath("$.localStart").value("2026-10-25T01:30:00"))
+                .andExpect(jsonPath("$.localEnd").value("2026-10-25T02:30:00"))
+                .andExpect(jsonPath("$.durationMinutes").value(120));
+        when(interviews.findOverlappingForApplicant(any(), any(), any(), any())).thenReturn(List.of());
+
+        // 03:00 Madrid winter time = 02:00 UTC: after the existing one, whatever the wall clocks say.
+        schedule(RECRUITER, body("2026-10-25T03:00", "Europe/Madrid", 30, INTERVIEWER))
+                .andExpect(status().isCreated());
+        // 01:00 UTC is inside it; the clash is shown on the UTC clock the request used.
+        schedule(RECRUITER, body("2026-10-25T01:00", "UTC", 15, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts.length()").value(1))
+                .andExpect(jsonPath("$.conflicts[0].localStart").value("2026-10-24T23:30:00"))
+                .andExpect(jsonPath("$.conflicts[0].localEnd").value("2026-10-25T01:30:00"));
+        // 01:30 UTC starts exactly when it ends.
+        schedule(RECRUITER, body("2026-10-25T01:30", "UTC", 15, INTERVIEWER)).andExpect(status().isCreated());
+        assertThat(stored).hasSize(3);
+    }
+
+    @Test
+    void clashesInZonesWithHalfAndQuarterHourOffsetsAreShownOnThatClock() throws Exception {
+        // 14:30 Kolkata (UTC+05:30) = 09:00 UTC.
+        schedule(RECRUITER, body("2026-03-17T14:30", "Asia/Kolkata", 60, INTERVIEWER)).andExpect(status().isCreated());
+        when(interviews.findOverlappingForApplicant(any(), any(), any(), any())).thenReturn(List.of());
+
+        // 15:44 Kathmandu (UTC+05:45) = 09:59 UTC: one minute of overlap is a clash.
+        schedule(RECRUITER, body("2026-03-17T15:44", "Asia/Kathmandu", 15, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts[0].localStart").value("2026-03-17T14:45:00"))
+                .andExpect(jsonPath("$.conflicts[0].localEnd").value("2026-03-17T15:45:00"));
+        // 15:45 Kathmandu = 10:00 UTC: free.
+        schedule(RECRUITER, body("2026-03-17T15:45", "Asia/Kathmandu", 15, INTERVIEWER))
+                .andExpect(status().isCreated());
+        // 09:59 Madrid (UTC+1) ends 10:14, i.e. 09:14 UTC: overlaps the first interview by 14 minutes.
+        schedule(RECRUITER, body("2026-03-17T09:59", "Europe/Madrid", 15, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts[0].localStart").value("2026-03-17T10:00:00"));
+    }
+
+    @Test
+    void everyClashOfEveryInterviewerIsListedInNameThenTimeOrder() throws Exception {
+        schedule(RECRUITER, body("2026-03-17T10:00", "Europe/Madrid", 30, INTERVIEWER_2))
+                .andExpect(status().isCreated());
+        UUID later = scheduled();
+        when(interviews.findOverlappingForApplicant(any(), any(), any(), any())).thenReturn(List.of());
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 30, INTERVIEWER_2, INTERVIEWER))
+                .andExpect(status().isCreated());
+        UUID earlier = stored.keySet().stream().filter(id -> !id.equals(later)).findFirst().orElseThrow();
+
+        // Test display names are "Name " + the UUID's last two digits: "Name 05" sorts before "Name 06".
+        schedule(ADMIN, body("2026-03-17T08:45", "Europe/Madrid", 120, INTERVIEWER_2, INTERVIEWER))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts.length()").value(3))
+                .andExpect(jsonPath("$.conflicts[0].person.id").value(INTERVIEWER.toString()))
+                .andExpect(jsonPath("$.conflicts[0].interviewId").value(earlier.toString()))
+                .andExpect(jsonPath("$.conflicts[1].person.id").value(INTERVIEWER_2.toString()))
+                .andExpect(jsonPath("$.conflicts[1].interviewId").value(earlier.toString()))
+                .andExpect(jsonPath("$.conflicts[2].person.id").value(INTERVIEWER_2.toString()))
+                .andExpect(jsonPath("$.conflicts[2].interviewId").value(later.toString()));
+        assertThat(stored).hasSize(2);
+    }
+
+    @Test
     void locksAreTakenBeforeLookingForConflictsAndOnlyForValidRequests() throws Exception {
         schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 60, INTERVIEWER_2, INTERVIEWER))
                 .andExpect(status().isCreated());

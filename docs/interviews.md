@@ -98,6 +98,13 @@ transaction-scoped advisory lock for every interviewer and for the applicant
 checks for overlaps and inserts. A concurrent request for any of the same
 people waits for the first to commit and then sees its interview.
 
+**Tests.** `InterviewTimesTest` pins the clock-change edges to the minute
+(Madrid, New York, Sydney, Lord Howe's 30-minute change, zones without daylight
+saving). `InterviewControllerTest` checks that clashes are found on instants,
+not wall clocks: zones that change clocks on different dates, an interview
+running across the autumn change, half- and quarter-hour offsets, one-minute
+overlaps, back-to-back slots and the order of multiple clashes.
+
 ## Web app
 
 `/pipeline/applications/{aid}/interviews` (link "Interviews" on every pipeline
