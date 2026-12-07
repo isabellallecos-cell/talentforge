@@ -1,0 +1,7 @@
+# Python lint settings for packages/fixtures.
+target-version = "py311"
+line-length = 120
+src = ["packages/fixtures"]
+
+[lint]
+select = ["E", "F", "W", "I", "B"]

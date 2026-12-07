@@ -9,8 +9,15 @@ from datetime import date, datetime
 from pathlib import Path
 
 from talentforge_fixtures import (
-    EDGE_CASE_CHECKS, FIXTURE_VERSION, PROTECTED_FIELDS, ROLES, STAGES, TABLES,
-    generate, validate, write_fixture_set,
+    EDGE_CASE_CHECKS,
+    FIXTURE_VERSION,
+    PROTECTED_FIELDS,
+    ROLES,
+    STAGES,
+    TABLES,
+    generate,
+    validate,
+    write_fixture_set,
 )
 from talentforge_fixtures.__main__ import main
 
