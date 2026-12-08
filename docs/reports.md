@@ -85,6 +85,29 @@ Small cohorts can still let a reader guess an outcome (a posting with one
 applicant shows whether that person was hired), so the report is limited to
 roles that can already see candidates.
 
+### Web app
+
+`/reports` (nav item **Metrics**, needs `candidates:view`) shows the funnel:
+
+- **Period.** Quick buttons for the last 30, 90 and 365 days (UTC, ending
+  today) or a custom From/To. The page checks the same rules as the API (both
+  dates, From not after To, at most 366 days) before sending anything. The
+  period and the posting live in the URL (`?from=&to=&posting=`), so a view
+  can be shared; an invalid period in a link falls back to the last 90 days
+  with a notice, and a posting that is not in the organization's list is
+  dropped (all postings).
+- **Funnel.** A bar per stage (share of the cohort) and a table with reached,
+  share of submitted, conversion from the previous stage, how many did not
+  continue, and median / 90th percentile time to reach (hours under two days,
+  days after that).
+- **Where they are now** and **Exits** (rejected / withdrawn by the stage they
+  left; stages nobody left are not listed).
+- Under five applications the page notes that percentages move a lot with
+  each candidate. No applicant appears anywhere on the page.
+
+The page only formats what the API returns (`core/reports/funnel.models.ts`,
+covered by `funnel.models.spec.ts`).
+
 ### Known limits
 
 - Days are UTC; an organization time zone is not stored yet.

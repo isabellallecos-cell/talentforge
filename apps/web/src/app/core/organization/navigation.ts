@@ -25,6 +25,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Overview', path: '/', anyOf: [] },
   { label: 'Requisitions', path: '/requisitions', anyOf: ['requisitions:view'] },
   { label: 'Pipeline', path: '/pipeline', anyOf: ['candidates:view'] },
+  { label: 'Metrics', path: '/reports', anyOf: ['candidates:view'] },
   { label: 'My interviews', path: '/interviews', anyOf: ['interviews:view-assigned'] },
   { label: 'Members', path: '/members', anyOf: ['members:view'] },
 ];

@@ -27,6 +27,7 @@ describe('visibleNavItems', () => {
       '/',
       '/requisitions',
       '/pipeline',
+      '/reports',
       '/interviews',
       '/members',
     ]);
@@ -38,6 +39,7 @@ describe('visibleNavItems', () => {
       '/',
       '/requisitions',
       '/pipeline',
+      '/reports',
       '/interviews',
     ]);
   });

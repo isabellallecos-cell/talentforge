@@ -9,6 +9,7 @@ import { MyInterviewsComponent } from './features/scorecards/my-interviews.compo
 import { HomeComponent } from './features/home/home.component';
 import { MembersComponent } from './features/members/members.component';
 import { LoginComponent } from './features/login/login.component';
+import { FunnelReportComponent } from './features/reports/funnel-report.component';
 import { PipelineBoardComponent } from './features/pipeline/pipeline-board.component';
 import { NotFoundComponent } from './features/not-found/not-found.component';
 import { permissionGuard } from './core/organization/permission.guard';
@@ -45,6 +46,12 @@ export const routes: Routes = [
         component: ApplicationInterviewsComponent,
         canActivate: [permissionGuard('candidates:view')],
         title: 'Interviews · TalentForge',
+      },
+      {
+        path: 'reports',
+        component: FunnelReportComponent,
+        canActivate: [permissionGuard('candidates:view')],
+        title: 'Recruiting metrics · TalentForge',
       },
       {
         path: 'interviews',
