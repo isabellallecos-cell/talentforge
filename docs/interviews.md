@@ -130,7 +130,7 @@ offer. Hiring managers see the list read-only.
 |---|---|---|
 | `POST /v1/organizations/{id}/applications/{aid}/interviews` | `candidates:manage` | 201 with the interview |
 | `GET /v1/organizations/{id}/applications/{aid}/interviews` | `candidates:view` | all, cancelled included, earliest first |
-| `GET /v1/organizations/{id}/interviews/mine` | `interviews:view-assigned` | caller's scheduled interviews that have not ended, earliest first (≤ 200) |
+| `GET /v1/organizations/{id}/interviews/mine[?recentDays=]` | `interviews:view-assigned` | caller's scheduled interviews that have not ended, earliest first (≤ 200); `recentDays` (0–30, default 0) also includes those that ended in the last N days, so interviewers can reach them to write feedback (else 400 `invalid_parameter`) |
 | `GET /v1/organizations/{id}/interviews/{iid}` | `candidates:view`, or an assigned interviewer | anyone else gets the same 404 as an unknown interview |
 | `POST /v1/organizations/{id}/interviews/{iid}/cancel` | `candidates:manage` | `{reason, version}`; 409 `stale_version` / `interview_not_scheduled` |
 

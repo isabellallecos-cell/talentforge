@@ -82,3 +82,24 @@ Migration `V8__scorecards.sql`:
 - Deleting an interview (for retention) removes its scorecards and ratings.
 - Rollback: forward-only; a later migration would drop both tables and the two
   guard functions.
+
+## Web app
+
+- **My interviews** (`/interviews`, `interviews:view-assigned`) lists the
+  member's upcoming interviews and those that ended in the last 14 days
+  (`interviews/mine?recentDays=14`), each with a **Feedback** link for members
+  with `scorecards:submit`.
+- Panel members also find **Your feedback** on an application's interviews
+  page.
+- **Interview feedback** (`/interviews/:interviewId/feedback`) shows each
+  criterion with its description, a 1–4 choice and optional notes, then the
+  recommendation and summary (character count shown). The page mirrors the
+  server's rules: length limits on every save; all ratings, a recommendation
+  and a summary before submitting. *Save draft* sends nothing when nothing
+  changed. *Submit…* asks for confirmation, saves pending changes first, then
+  submits; the page then shows the scorecard read-only.
+- If another tab saved in the meantime (409 `stale_version`) the page says so,
+  disables saving and offers *Reload scorecard* instead of overwriting.
+  `scorecard_submitted` and `interview_cancelled` reload the page;
+  `interview_not_started` keeps the saved draft and says when submitting
+  becomes possible.

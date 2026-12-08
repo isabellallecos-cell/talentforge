@@ -4,6 +4,8 @@ import { authGuard, guestGuard } from './core/auth/auth.guards';
 import { CareersListComponent } from './features/careers/careers-list.component';
 import { JobPostingComponent } from './features/careers/job-posting.component';
 import { ApplicationInterviewsComponent } from './features/interviews/application-interviews.component';
+import { InterviewFeedbackComponent } from './features/scorecards/interview-feedback.component';
+import { MyInterviewsComponent } from './features/scorecards/my-interviews.component';
 import { HomeComponent } from './features/home/home.component';
 import { MembersComponent } from './features/members/members.component';
 import { LoginComponent } from './features/login/login.component';
@@ -43,6 +45,18 @@ export const routes: Routes = [
         component: ApplicationInterviewsComponent,
         canActivate: [permissionGuard('candidates:view')],
         title: 'Interviews · TalentForge',
+      },
+      {
+        path: 'interviews',
+        component: MyInterviewsComponent,
+        canActivate: [permissionGuard('interviews:view-assigned')],
+        title: 'My interviews · TalentForge',
+      },
+      {
+        path: 'interviews/:interviewId/feedback',
+        component: InterviewFeedbackComponent,
+        canActivate: [permissionGuard('scorecards:submit')],
+        title: 'Interview feedback · TalentForge',
       },
       {
         path: 'requisitions',

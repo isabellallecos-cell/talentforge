@@ -62,6 +62,11 @@ public class ApiExceptionHandler {
                 "Parameter '" + ex.getName() + "' has an invalid format."));
     }
 
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<ApiError> invalidParameterValue(InvalidParameterException ex) {
+        return ResponseEntity.badRequest().body(new ApiError("invalid_parameter", ex.getMessage()));
+    }
+
     @ExceptionHandler(OrganizationNotFoundException.class)
     ResponseEntity<ApiError> organizationNotFound() {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)

@@ -22,6 +22,7 @@ import com.talentforge.api.posting.JobPosting;
 import com.talentforge.api.posting.JobPostingRepository;
 import com.talentforge.api.requisition.PersonRef;
 import com.talentforge.api.web.ApiError.FieldIssue;
+import com.talentforge.api.web.InvalidParameterException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -70,6 +71,7 @@ public class InterviewService {
     static final Duration MAX_LEAD = Duration.ofDays(365);
 
     static final int UPCOMING_LIMIT = 200;
+    static final int MAX_RECENT_DAYS = 30;
 
     private final OrganizationAccess access;
     private final InterviewRepository interviews;
@@ -131,11 +133,20 @@ public class InterviewService {
                 interviews.findByOrganizationIdAndApplicationIdOrderByStartsAtAscIdAsc(organizationId, applicationId));
     }
 
+    /**
+     * The caller's scheduled interviews that have not ended, plus those that
+     * ended within the last {@code recentDays} days (0–{@value #MAX_RECENT_DAYS}),
+     * so interviewers can still reach them to write feedback.
+     */
     @Transactional(readOnly = true)
-    public List<InterviewResponse> upcomingForMe(UUID userId, UUID organizationId) {
+    public List<InterviewResponse> upcomingForMe(UUID userId, UUID organizationId, int recentDays) {
+        if (recentDays < 0 || recentDays > MAX_RECENT_DAYS) {
+            throw new InvalidParameterException("recentDays",
+                    "Parameter 'recentDays' must be between 0 and " + MAX_RECENT_DAYS + ".");
+        }
         access.require(userId, organizationId, Permission.INTERVIEWS_VIEW_ASSIGNED);
-        return toResponses(interviews.findUpcomingForInterviewer(organizationId, userId, now(),
-                Limit.of(UPCOMING_LIMIT)));
+        return toResponses(interviews.findUpcomingForInterviewer(organizationId, userId,
+                now().minusDays(recentDays), Limit.of(UPCOMING_LIMIT)));
     }
 
     @Transactional(readOnly = true)
