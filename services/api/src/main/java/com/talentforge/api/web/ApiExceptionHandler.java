@@ -21,6 +21,8 @@ import com.talentforge.api.requisition.RequisitionController.UnknownActionExcept
 import com.talentforge.api.requisition.RequisitionNotFoundException;
 import com.talentforge.api.requisition.RequisitionValidationException;
 import com.talentforge.api.requisition.StaleVersionException;
+import com.talentforge.api.scorecard.ScorecardConflictException;
+import com.talentforge.api.scorecard.ScorecardValidationException;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -197,5 +199,16 @@ public class ApiExceptionHandler {
     ResponseEntity<SchedulingConflictException.Body> schedulingConflict(SchedulingConflictException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new SchedulingConflictException.Body(
                 "scheduling_conflict", ex.getMessage(), ex.getConflicts()));
+    }
+
+    @ExceptionHandler(ScorecardConflictException.class)
+    ResponseEntity<ApiError> scorecardConflict(ScorecardConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(ScorecardValidationException.class)
+    ResponseEntity<ApiError> invalidScorecard(ScorecardValidationException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
     }
 }

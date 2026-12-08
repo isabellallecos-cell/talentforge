@@ -52,6 +52,9 @@ in one organization and an interviewer in another. The matrix lives in
 | `GET /v1/organizations/{id}/applications/{aid}/interviews` | `candidates:view` |
 | `GET /v1/organizations/{id}/interviews/mine` | `interviews:view-assigned`; only the caller's own interviews |
 | `GET /v1/organizations/{id}/interviews/{iid}` | `candidates:view`, or `interviews:view-assigned` when assigned; otherwise 404 |
+| `GET /v1/scorecard-template` | signed in; criteria, rating scale and recommendations |
+| `GET`/`PUT /v1/organizations/{id}/interviews/{iid}/scorecards/mine`, `POST …/mine/submit` | `scorecards:submit` and assigned to the interview (otherwise 404); only the caller's own scorecard ([scorecards.md](../scorecards.md)) |
+| `GET /v1/organizations/{id}/applications/{aid}/scorecards` | `candidates:view`; submitted scorecards only, colleagues' hidden from a panel member until they submit their own |
 | `GET /v1/public/organizations/{slug}/jobs[/{jid}]`, `POST …/{jid}/applications` (JSON or multipart with a resume) | nothing (public); open postings only, CSRF still required for the POST |
 
 The web app may hide screens using `permissions`, but the API never trusts the
@@ -61,6 +64,7 @@ client: every endpoint repeats the check.
 
 - Scoping inside an organization needs row-level checks in each feature, not
   just this matrix. Requisitions have them (only the assigned hiring manager or
-  an admin decides, never the submitter); interviews still need "only my own".
+  an admin decides, never the submitter); interviews and scorecards have them (only assigned interviewers see an
+  interview or write its feedback).
 - `members:manage` has no endpoint yet; the last-admin rule (an organization
   must keep one admin) has to be enforced when it is added.
