@@ -55,6 +55,7 @@ in one organization and an interviewer in another. The matrix lives in
 | `GET /v1/scorecard-template` | signed in; criteria, rating scale and recommendations |
 | `GET`/`PUT /v1/organizations/{id}/interviews/{iid}/scorecards/mine`, `POST …/mine/submit` | `scorecards:submit` and assigned to the interview (otherwise 404); only the caller's own scorecard ([scorecards.md](../scorecards.md)) |
 | `GET /v1/organizations/{id}/applications/{aid}/scorecards` | `candidates:view`; submitted scorecards only, colleagues' hidden from a panel member until they submit their own |
+| `GET /v1/organizations/{id}/reports/funnel` | `candidates:view`; counts and durations only, no applicant data ([reports.md](../reports.md)) |
 | `GET /v1/public/organizations/{slug}/jobs[/{jid}]`, `POST …/{jid}/applications` (JSON or multipart with a resume) | nothing (public); open postings only, CSRF still required for the POST |
 
 The web app may hide screens using `permissions`, but the API never trusts the
