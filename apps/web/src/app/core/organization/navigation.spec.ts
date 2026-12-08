@@ -23,8 +23,15 @@ const INTERVIEWER = new Set(['interviews:view-assigned', 'scorecards:submit']);
 
 describe('visibleNavItems', () => {
   it('shows requisitions and members to recruiters but not interviewers', () => {
-    expect(visibleNavItems(NAV_ITEMS, RECRUITER).map((i) => i.path)).toEqual(['/', '/requisitions', '/pipeline', '/members']);
-    expect(visibleNavItems(NAV_ITEMS, INTERVIEWER).map((i) => i.path)).toEqual(['/']);
+    expect(visibleNavItems(NAV_ITEMS, RECRUITER).map((i) => i.path)).toEqual([
+      '/',
+      '/requisitions',
+      '/pipeline',
+      '/reports',
+      '/interviews',
+      '/members',
+    ]);
+    expect(visibleNavItems(NAV_ITEMS, INTERVIEWER).map((i) => i.path)).toEqual(['/', '/interviews']);
   });
 
   it('shows requisitions to hiring managers, who cannot list members', () => {
@@ -32,6 +39,8 @@ describe('visibleNavItems', () => {
       '/',
       '/requisitions',
       '/pipeline',
+      '/reports',
+      '/interviews',
     ]);
   });
 

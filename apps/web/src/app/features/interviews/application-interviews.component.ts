@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { ROLE_LABELS } from '../../core/auth/auth.models';
+import { AuthService } from '../../core/auth/auth.service';
 import { toApiFailure } from '../../core/http/api-error';
 import {
   DURATIONS,
@@ -69,6 +70,10 @@ import { STAGE_LABELS } from '../../core/pipeline/pipeline.models';
                     {{ formatLabels[iv.format] }}{{ iv.location ? ' · ' + iv.location : '' }} ·
                     {{ iv.durationMinutes }} min · with {{ names(iv) }}
                   </span>
+                  @if (canWriteFeedback(iv)) {
+                    <a class="feedback-link" [routerLink]="['/interviews', iv.id, 'feedback']"
+                      [attr.aria-label]="'Your feedback for ' + iv.title + ' on ' + range(iv)">Your feedback</a>
+                  }
                   @if (iv.status === 'cancelled') {
                     <span class="sub">Cancelled by {{ iv.cancellation?.by?.displayName }}: {{ iv.cancellation?.reason }}</span>
                   } @else if (canManage()) {
@@ -269,6 +274,10 @@ import { STAGE_LABELS } from '../../core/pipeline/pipeline.models';
     .check input {
       width: auto;
     }
+    .feedback-link {
+      justify-self: start;
+      font-size: 0.875rem;
+    }
     button.small {
       padding: 0.2rem 0.5rem;
       font-size: 0.8125rem;
@@ -278,6 +287,7 @@ import { STAGE_LABELS } from '../../core/pipeline/pipeline.models';
 export class ApplicationInterviewsComponent {
   private readonly api = inject(InterviewsApi);
   private readonly organizations = inject(OrganizationContext);
+  private readonly auth = inject(AuthService);
 
   /** `:applicationId` from the route. */
   readonly applicationId = input.required<string>();
@@ -350,6 +360,17 @@ export class ApplicationInterviewsComponent {
 
   range(iv: Interview): string {
     return formatLocalRange(iv.localStart, iv.localEnd);
+  }
+
+  /** Panel members with `scorecards:submit` write their own scorecard from here. */
+  canWriteFeedback(iv: Interview): boolean {
+    const userId = this.auth.user()?.id;
+    return (
+      iv.status === 'scheduled' &&
+      !!userId &&
+      this.organizations.permissions().has('scorecards:submit') &&
+      iv.interviewers.some((p) => p.id === userId)
+    );
   }
 
   names(iv: Interview): string {

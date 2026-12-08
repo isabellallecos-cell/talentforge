@@ -430,6 +430,38 @@ class InterviewControllerTest {
     }
 
     @Test
+    void mineCanIncludeRecentlyEndedInterviewsForFeedback() throws Exception {
+        // NOW is 2026-03-09T10:15:30Z; this one ended on 2026-03-05 at 08:45 UTC.
+        schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 45, INTERVIEWER)).andExpect(status().isCreated());
+        UUID past = scheduled();
+        Interview stored = this.stored.get(past);
+        ReflectionTestUtils.setField(stored, "startsAt", OffsetDateTime.parse("2026-03-05T08:00:00Z"));
+        ReflectionTestUtils.setField(stored, "endsAt", OffsetDateTime.parse("2026-03-05T08:45:00Z"));
+
+        mvc.perform(get("/v1/organizations/{o}/interviews/mine", ORG).with(user(as(INTERVIEWER))))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/v1/organizations/{o}/interviews/mine", ORG).param("recentDays", "4")
+                .with(user(as(INTERVIEWER))))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/v1/organizations/{o}/interviews/mine", ORG).param("recentDays", "5")
+                .with(user(as(INTERVIEWER))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(past.toString()));
+        for (String bad : List.of("-1", "31")) {
+            mvc.perform(get("/v1/organizations/{o}/interviews/mine", ORG).param("recentDays", bad)
+                    .with(user(as(INTERVIEWER))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("invalid_parameter"))
+                    .andExpect(jsonPath("$.message").value("Parameter 'recentDays' must be between 0 and 30."));
+        }
+        mvc.perform(get("/v1/organizations/{o}/interviews/mine", ORG).param("recentDays", "week")
+                .with(user(as(INTERVIEWER))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_parameter"));
+    }
+
+    @Test
     void cancellingRecordsWhoWhyAndWhenAndRemovesItFromMine() throws Exception {
         schedule(RECRUITER, body("2026-03-17T09:00", "Europe/Madrid", 45, INTERVIEWER)).andExpect(status().isCreated());
         UUID id = scheduled();
