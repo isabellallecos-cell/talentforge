@@ -122,6 +122,20 @@ not its message, because database messages can quote row values.
 
 The API refuses to start if the default periods break the policy rules.
 
+## Tests
+
+- `PrivacyControllerTest` covers the HTTP contract (permissions, CSRF,
+  versions, 422 fields, runs, dry runs, the run lock, erasure replays).
+- `RetentionRulesTest` covers the rules below it: periods accepted at 30 and
+  1,095 days and refused one past; cut-offs exactly the period before the run
+  start to the microsecond (across a leap day); deletions in the order
+  resumes → applications → applicants left without applications; "more due"
+  only when a step filled the batch; a run never finishing before it started;
+  the scheduler going on after one organization fails and logging only the
+  exception class; erasure counting summary tokens from the start of the UTC
+  day and logging IDs and counts only.
+- The SQL itself was checked live on PostgreSQL 17 (see the session log).
+
 ## Known limits
 
 - Backups are outside TalentForge. Deleted rows stay in database backups until

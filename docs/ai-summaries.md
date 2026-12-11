@@ -191,6 +191,13 @@ V1–V11 + Hibernate validation on PostgreSQL 17 and 20 live checks: withheld
 decision and seven 409, trigger and CHECK refusals, the same evidence returns
 the reviewed summary. No feedback, note or point text in the API log.
 
+Review rules (2026-12-11): `SummaryReviewValidatorTest` checks every review
+limit at the boundary and one past it — note length in code points (1,000
+emoji pass, 1,001 do not), line breaks allowed in notes but no other control
+or hidden format characters, 1–12 points, point text 1–500 code points on one
+line, 1–6 distinct citations matched exactly against the draft's evidence,
+all problems reported at once.
+
 ## Not done yet
 
 - Using approved summaries elsewhere (application page, audit export).
