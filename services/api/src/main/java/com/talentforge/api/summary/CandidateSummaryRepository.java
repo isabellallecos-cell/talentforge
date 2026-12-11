@@ -32,10 +32,15 @@ public interface CandidateSummaryRepository extends JpaRepository<CandidateSumma
     List<CandidateSummary> findByOrganizationIdAndApplicationIdOrderByCreatedAtDescIdDesc(UUID organizationId,
             UUID applicationId, Limit limit);
 
-    /** Tokens used by this organization's drafts created at or after {@code since}. */
-    @Query("""
-            select coalesce(sum(s.inputTokens + s.outputTokens), 0) from CandidateSummary s
-            where s.organizationId = :organizationId and s.createdAt >= :since
+    /**
+     * Tokens used by this organization's drafts created at or after {@code since}, including drafts that
+     * were erased with their applicant since then (applicant_erasures keeps that count).
+     */
+    @Query(nativeQuery = true, value = """
+            select coalesce((select sum(s.input_tokens + s.output_tokens) from candidate_summaries s
+                              where s.organization_id = :organizationId and s.created_at >= :since), 0)
+                 + coalesce((select sum(e.summary_tokens_today) from applicant_erasures e
+                              where e.organization_id = :organizationId and e.erased_at >= :since), 0)
             """)
     long tokensUsedSince(@Param("organizationId") UUID organizationId, @Param("since") OffsetDateTime since);
 }

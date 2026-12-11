@@ -16,7 +16,8 @@ public enum Permission {
     CANDIDATES_MANAGE("candidates:manage"),
     INTERVIEWS_VIEW_ASSIGNED("interviews:view-assigned"),
     SCORECARDS_SUBMIT("scorecards:submit"),
-    SUMMARIES_REVIEW("summaries:review");
+    SUMMARIES_REVIEW("summaries:review"),
+    PRIVACY_MANAGE("privacy:manage");
 
     private final String key;
 

@@ -13,6 +13,8 @@ import com.talentforge.api.interview.InterviewValidationException;
 import com.talentforge.api.interview.SchedulingConflictException;
 import com.talentforge.api.access.PermissionDeniedException;
 import com.talentforge.api.posting.PostingConflictException;
+import com.talentforge.api.privacy.PrivacyRequestException;
+import com.talentforge.api.privacy.PrivacyValidationException;
 import com.talentforge.api.posting.PostingNotFoundException;
 import com.talentforge.api.requisition.ActionNotAllowedException;
 import com.talentforge.api.requisition.InvalidTransitionException;
@@ -230,6 +232,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler(SummaryRequestException.class)
     ResponseEntity<ApiError> summaryRequest(SummaryRequestException ex) {
         return ResponseEntity.status(ex.getStatus()).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(PrivacyRequestException.class)
+    ResponseEntity<ApiError> privacyRequest(PrivacyRequestException ex) {
+        return ResponseEntity.status(ex.getStatus()).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(PrivacyValidationException.class)
+    ResponseEntity<ApiError> invalidPrivacyRequest(PrivacyValidationException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
     }
 
     @ExceptionHandler(SummaryValidationException.class)

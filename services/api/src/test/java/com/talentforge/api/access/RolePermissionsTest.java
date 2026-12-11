@@ -50,6 +50,11 @@ class RolePermissionsTest {
     }
 
     @Test
+    void onlyAdminsManageRetentionAndErasure() {
+        assertThat(rolesWith(Permission.PRIVACY_MANAGE)).containsExactly(Role.ADMIN);
+    }
+
+    @Test
     void recruitersAndAdminsPublishJobs() {
         assertThat(rolesWith(Permission.JOBS_PUBLISH)).containsExactlyInAnyOrder(Role.ADMIN, Role.RECRUITER);
     }

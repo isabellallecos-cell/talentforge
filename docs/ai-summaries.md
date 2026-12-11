@@ -149,6 +149,8 @@ characteristics, no facts beyond the cited evidence.
 
 `talentforge.ai.daily-token-budget` (env `TALENTFORGE_SUMMARY_DAILY_TOKENS`,
 default 200,000) caps the tokens of new drafts per organization per UTC day.
+Tokens of drafts erased with their applicant the same day still count
+([privacy.md](privacy.md)).
 
 ## Storage
 
