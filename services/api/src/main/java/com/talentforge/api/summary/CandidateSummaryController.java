@@ -8,9 +8,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Draft summaries of an application's interview feedback, with citations. */
+/** Summaries of an application's interview feedback, with citations, and their review. */
 @RestController
 public class CandidateSummaryController {
 
@@ -43,5 +44,13 @@ public class CandidateSummaryController {
     public CandidateSummaryResponse get(@AuthenticationPrincipal AppUserDetails user,
             @PathVariable UUID organizationId, @PathVariable UUID applicationId, @PathVariable UUID summaryId) {
         return service.get(user.getId(), organizationId, applicationId, summaryId);
+    }
+
+    /** Approve (optionally with edited points) or reject a draft; the decision is final. */
+    @PostMapping(BASE + "/{summaryId}/review")
+    public CandidateSummaryResponse review(@AuthenticationPrincipal AppUserDetails user,
+            @PathVariable UUID organizationId, @PathVariable UUID applicationId, @PathVariable UUID summaryId,
+            @RequestBody ReviewSummaryRequest request) {
+        return service.review(user.getId(), organizationId, applicationId, summaryId, request);
     }
 }

@@ -42,6 +42,10 @@ public record EvidencePack(List<EvidenceItem> items, String sha256, boolean trun
         return items.stream().map(EvidenceItem::id).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    public static Set<String> ids(List<EvidenceItem> items) {
+        return items.stream().map(EvidenceItem::id).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
     public Set<UUID> interviewIds() {
         return interviewIds(items);
     }

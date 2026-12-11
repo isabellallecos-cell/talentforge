@@ -10,12 +10,18 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** A draft summary of one application's interview feedback, with the evidence it cites. Never changes. */
+/**
+ * A summary of one application's interview feedback, with the evidence it
+ * cites. The model's content never changes; a reviewer approves it (possibly
+ * with edited points) or rejects it once, and that decision is final.
+ */
 @Entity
 @Table(name = "candidate_summaries")
 public class CandidateSummary {
 
     public static final String DRAFT = "draft";
+    public static final String APPROVED = "approved";
+    public static final String REJECTED = "rejected";
 
     @Id
     private UUID id;
@@ -61,6 +67,19 @@ public class CandidateSummary {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    @Column(name = "reviewed_by")
+    private UUID reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private OffsetDateTime reviewedAt;
+
+    @Column(name = "review_note")
+    private String reviewNote;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "approved_points")
+    private List<SummaryPoint> approvedPoints;
+
     protected CandidateSummary() {
     }
 
@@ -81,6 +100,42 @@ public class CandidateSummary {
         this.inputTokens = Math.max(0, inputTokens);
         this.outputTokens = Math.max(0, outputTokens);
         this.createdAt = now;
+    }
+
+    public boolean isDraft() {
+        return DRAFT.equals(status);
+    }
+
+    /** Approves the draft with the given points (the model's own or a reviewer's edit). */
+    public void approve(UUID reviewer, List<SummaryPoint> points, String note, OffsetDateTime now) {
+        review(APPROVED, reviewer, note, now);
+        this.approvedPoints = List.copyOf(points);
+    }
+
+    /** Rejects the draft; the reason is required. */
+    public void reject(UUID reviewer, String note, OffsetDateTime now) {
+        if (note == null || note.isBlank()) {
+            throw new IllegalArgumentException("A rejection needs a note.");
+        }
+        review(REJECTED, reviewer, note, now);
+    }
+
+    private void review(String decision, UUID reviewer, String note, OffsetDateTime now) {
+        if (!isDraft()) {
+            throw new IllegalStateException("Summary " + id + " was already reviewed.");
+        }
+        if (reviewer.equals(requestedBy)) {
+            throw new IllegalArgumentException("The requester cannot review their own summary.");
+        }
+        this.status = decision;
+        this.reviewedBy = reviewer;
+        this.reviewedAt = now;
+        this.reviewNote = note;
+    }
+
+    /** True when the approved points differ from what the model wrote. */
+    public boolean isEdited() {
+        return approvedPoints != null && !approvedPoints.equals(points);
     }
 
     public UUID getId() {
@@ -137,5 +192,21 @@ public class CandidateSummary {
 
     public OffsetDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public UUID getReviewedBy() {
+        return reviewedBy;
+    }
+
+    public OffsetDateTime getReviewedAt() {
+        return reviewedAt;
+    }
+
+    public String getReviewNote() {
+        return reviewNote;
+    }
+
+    public List<SummaryPoint> getApprovedPoints() {
+        return approvedPoints;
     }
 }

@@ -27,6 +27,7 @@ import com.talentforge.api.summary.InvalidModelOutputException;
 import com.talentforge.api.summary.ModelUnavailableException;
 import com.talentforge.api.summary.SummaryNotFoundException;
 import com.talentforge.api.summary.SummaryRequestException;
+import com.talentforge.api.summary.SummaryValidationException;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -229,6 +230,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(SummaryRequestException.class)
     ResponseEntity<ApiError> summaryRequest(SummaryRequestException ex) {
         return ResponseEntity.status(ex.getStatus()).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(SummaryValidationException.class)
+    ResponseEntity<ApiError> invalidSummaryReview(SummaryValidationException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
     }
 
     @ExceptionHandler(ModelUnavailableException.class)

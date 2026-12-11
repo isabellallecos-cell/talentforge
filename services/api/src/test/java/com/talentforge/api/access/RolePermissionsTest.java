@@ -44,6 +44,12 @@ class RolePermissionsTest {
     }
 
     @Test
+    void hiringManagersAndAdminsReviewSummariesButRecruitersDoNot() {
+        assertThat(rolesWith(Permission.SUMMARIES_REVIEW))
+                .containsExactlyInAnyOrder(Role.ADMIN, Role.HIRING_MANAGER);
+    }
+
+    @Test
     void recruitersAndAdminsPublishJobs() {
         assertThat(rolesWith(Permission.JOBS_PUBLISH)).containsExactlyInAnyOrder(Role.ADMIN, Role.RECRUITER);
     }

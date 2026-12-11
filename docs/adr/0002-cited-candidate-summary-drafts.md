@@ -52,5 +52,9 @@ yet, and with a deterministic mock a draft takes milliseconds.
 - Feedback text is stored a second time inside drafts, so retention and
   deletion must cover `candidate_summaries` (they cascade with the
   application).
-- Reviewer approval, editing and rejection are the next step; until then a
-  draft is clearly labelled as unreviewed AI output.
+- Reviewer approval (added 2026-12-11, Flyway V11): someone with
+  `summaries:review` other than the requester approves a draft once, as is
+  or with reworded points that still cite only its own evidence, or rejects
+  it with a reason. The decision is final and stored beside the unchanged
+  model output; a draft whose evidence changed since it was made cannot be
+  reviewed (409 `summary_outdated`). Details in `docs/ai-summaries.md`.

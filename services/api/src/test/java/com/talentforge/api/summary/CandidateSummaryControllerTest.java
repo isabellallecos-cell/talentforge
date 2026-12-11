@@ -75,6 +75,7 @@ class CandidateSummaryControllerTest {
     private static final UUID ORG = UUID.fromString("00000000-0000-4000-8000-0000000000aa");
     private static final UUID RECRUITER = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final UUID MANAGER = UUID.fromString("00000000-0000-4000-8000-000000000002");
+    private static final UUID ADMIN = UUID.fromString("00000000-0000-4000-8000-000000000003");
     private static final UUID INTERVIEWER = UUID.fromString("00000000-0000-4000-8000-000000000005");
     private static final UUID INTERVIEWER_2 = UUID.fromString("00000000-0000-4000-8000-000000000006");
     private static final UUID STRANGER = UUID.fromString("00000000-0000-4000-8000-000000000077");
@@ -155,7 +156,7 @@ class CandidateSummaryControllerTest {
     void setUp() {
         model.behaviour = new MockSummaryModel()::draft;
         model.prompts.clear();
-        Map<UUID, Role> roles = Map.of(RECRUITER, Role.RECRUITER, MANAGER, Role.HIRING_MANAGER,
+        Map<UUID, Role> roles = Map.of(RECRUITER, Role.RECRUITER, MANAGER, Role.HIRING_MANAGER, ADMIN, Role.ADMIN,
                 INTERVIEWER, Role.INTERVIEWER, INTERVIEWER_2, Role.INTERVIEWER);
         when(memberships.findRole(any(), any())).thenAnswer(call -> ORG.equals(call.getArgument(0))
                 ? Optional.ofNullable(roles.get(call.<UUID>getArgument(1)))
@@ -188,6 +189,10 @@ class CandidateSummaryControllerTest {
                                 && s.getPromptVersion().equals(call.getArgument(5)))
                         .findFirst());
         when(summaries.findByOrganizationIdAndApplicationIdAndId(any(), any(), any())).thenAnswer(call ->
+                Optional.ofNullable(stored.get(call.<UUID>getArgument(2)))
+                        .filter(s -> s.getOrganizationId().equals(call.getArgument(0))
+                                && s.getApplicationId().equals(call.getArgument(1))));
+        when(summaries.findForReview(any(), any(), any())).thenAnswer(call ->
                 Optional.ofNullable(stored.get(call.<UUID>getArgument(2)))
                         .filter(s -> s.getOrganizationId().equals(call.getArgument(0))
                                 && s.getApplicationId().equals(call.getArgument(1))));
@@ -236,6 +241,17 @@ class CandidateSummaryControllerTest {
                 .with(user(as(actor))));
     }
 
+    private ResultActions review(UUID actor, Object id, String json) throws Exception {
+        return mvc.perform(post("/v1/organizations/{o}/applications/{a}/summaries/{s}/review", ORG, APPLICATION, id)
+                .with(csrf()).with(user(as(actor)))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private String draft(UUID actor) throws Exception {
+        return JsonPath.read(generate(actor).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
     @Test
     void recruiterGetsACitedDraftAndTheSameEvidenceGivesTheSameDraft() throws Exception {
         submit(past, INTERVIEWER, "Explained the trade-offs well. Asked good questions.");
@@ -245,6 +261,8 @@ class CandidateSummaryControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().doesNotExist("Idempotent-Replayed"))
                 .andExpect(jsonPath("$.status").value("draft"))
+                .andExpect(jsonPath("$.review").isEmpty())
+                .andExpect(jsonPath("$.approvedPoints").isEmpty())
                 .andExpect(jsonPath("$.applicationId").value(APPLICATION.toString()))
                 .andExpect(jsonPath("$.requestedBy.id").value(RECRUITER.toString()))
                 .andExpect(jsonPath("$.model.name").value("mock-summarizer"))
@@ -405,5 +423,163 @@ class CandidateSummaryControllerTest {
         String sent = model.prompts.get(0).userMessage();
         assertThat(sent).doesNotContain("example.org").doesNotContain("612").doesNotContain("\"yes\"")
                 .doesNotContain(INTERVIEWER.toString()).doesNotContain(past.getId().toString());
+    }
+
+    @Test
+    void aHiringManagerApprovesTheModelsPointsAndTheDecisionIsFinal() throws Exception {
+        submit(past, INTERVIEWER, "Explained the trade-offs well.");
+        String id = draft(RECRUITER);
+
+        review(MANAGER, id, "{\"decision\": \"approve\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("approved"))
+                .andExpect(jsonPath("$.review.decision").value("approved"))
+                .andExpect(jsonPath("$.review.reviewer.id").value(MANAGER.toString()))
+                .andExpect(jsonPath("$.review.reviewer.displayName").isString())
+                .andExpect(jsonPath("$.review.reviewedAt").isString())
+                .andExpect(jsonPath("$.review.edited").value(false))
+                .andExpect(jsonPath("$.review.note").doesNotExist())
+                .andExpect(jsonPath("$.approvedPoints", hasSize(3)))
+                .andExpect(jsonPath("$.approvedPoints[0].citations").value(contains("E2")))
+                .andExpect(jsonPath("$.notice").value(org.hamcrest.Matchers.startsWith("AI-assisted summary approved")));
+        CandidateSummary approved = stored.get(UUID.fromString(id));
+        assertThat(approved.getApprovedPoints()).isEqualTo(approved.getPoints());
+        assertThat(approved.getReviewedAt()).isEqualTo(NOW_AT.truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+
+        review(ADMIN, id, "{\"decision\": \"reject\", \"note\": \"Too late.\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("summary_already_reviewed"));
+        review(MANAGER, id, "{\"decision\": \"approve\"}").andExpect(status().isConflict());
+        assertThat(approved.getStatus()).isEqualTo("approved");
+        assertThat(approved.getReviewedBy()).isEqualTo(MANAGER);
+
+        // The same evidence still returns the reviewed summary instead of a new draft.
+        generate(RECRUITER).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("approved"));
+        detail(RECRUITER, id).andExpect(jsonPath("$.review.decision").value("approved"));
+        list(RECRUITER).andExpect(jsonPath("$.items[0].review.reviewer.id").value(MANAGER.toString()));
+    }
+
+    @Test
+    void reviewersCanRewordPointsButOnlyCiteTheDraftsOwnEvidence() throws Exception {
+        submit(past, INTERVIEWER, "Explained the trade-offs well.");
+        String id = draft(RECRUITER);
+
+        review(MANAGER, id, """
+                {"decision": "approve", "points": [
+                  {"text": "Too long %s", "citations": ["E1"]},
+                  {"text": "Cites nothing.", "citations": []},
+                  {"text": "Invented evidence.", "citations": ["E9"]},
+                  {"text": "Twice.", "citations": ["E1", "E1"]},
+                  {"text": "   ", "citations": ["E2"]},
+                  {"text": "Hidden\u200bcharacter.", "citations": ["E2"]},
+                  {"text": "Null citation.", "citations": [null]}
+                ]}""".formatted("x".repeat(500)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("validation_failed"))
+                .andExpect(jsonPath("$.fields[*].field").value(contains("points[0].text", "points[1].citations",
+                        "points[2].citations", "points[3].citations", "points[4].text", "points[5].text",
+                        "points[6].citations")));
+        review(MANAGER, id, "{\"decision\": \"approve\", \"points\": []}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[0].field").value("points"));
+        assertThat(stored.get(UUID.fromString(id)).isDraft()).isTrue();
+
+        review(MANAGER, id, """
+                {"decision": "approve", "note": "  Shortened the wording.  ", "points": [
+                  {"text": "  Clear about trade-offs; rated 3 of 4 on role skills.  ", "citations": ["E1", "E2"]}
+                ]}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.review.edited").value(true))
+                .andExpect(jsonPath("$.review.note").value("Shortened the wording."))
+                .andExpect(jsonPath("$.approvedPoints", hasSize(1)))
+                .andExpect(jsonPath("$.approvedPoints[0].text").value("Clear about trade-offs; rated 3 of 4 on role skills."))
+                // The model's points stay as they were, next to the approved ones.
+                .andExpect(jsonPath("$.points", hasSize(3)));
+    }
+
+    @Test
+    void aRejectionNeedsAReasonAndHasNoPoints() throws Exception {
+        submit(past, INTERVIEWER, "Explained the trade-offs well.");
+        String id = draft(RECRUITER);
+
+        review(MANAGER, id, "{\"decision\": \"reject\"}").andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[0].field").value("note"));
+        review(MANAGER, id, "{\"decision\": \"reject\", \"note\": \"   \"}")
+                .andExpect(status().isUnprocessableEntity());
+        review(MANAGER, id, "{\"decision\": \"reject\", \"note\": \"x\", \"points\": "
+                + "[{\"text\": \"a\", \"citations\": [\"E1\"]}]}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[0].field").value("points"));
+        review(MANAGER, id, "{\"decision\": \"reject\", \"note\": \"" + "n".repeat(1001) + "\"}")
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.fields[0].field").value("note"));
+        review(MANAGER, id, "{\"decision\": \"publish\"}").andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.fields[0].field").value("decision"));
+        review(MANAGER, id, "{}").andExpect(status().isUnprocessableEntity());
+        assertThat(stored.get(UUID.fromString(id)).isDraft()).isTrue();
+
+        review(MANAGER, id, "{\"decision\": \"reject\", \"note\": \"Point 2 overstates the ratings.\\nRegenerate after the second interview.\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("rejected"))
+                .andExpect(jsonPath("$.approvedPoints").isEmpty())
+                .andExpect(jsonPath("$.review.note").value("Point 2 overstates the ratings.\nRegenerate after the second interview."))
+                .andExpect(jsonPath("$.notice").value(org.hamcrest.Matchers.containsString("Do not use it")));
+    }
+
+    @Test
+    void onlyReviewersWhoDidNotRequestTheDraftDecide() throws Exception {
+        submit(past, INTERVIEWER, "Explained the trade-offs well.");
+        String byRecruiter = draft(RECRUITER);
+        String approve = "{\"decision\": \"approve\"}";
+
+        review(RECRUITER, byRecruiter, approve).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("forbidden"));
+        review(INTERVIEWER, byRecruiter, approve).andExpect(status().isForbidden());
+        review(STRANGER, byRecruiter, approve).andExpect(status().isNotFound());
+        review(MANAGER, UUID.randomUUID(), approve).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Summary not found."));
+        mvc.perform(post("/v1/organizations/{o}/applications/{a}/summaries/{s}/review", ORG, APPLICATION,
+                byRecruiter).with(user(as(MANAGER))).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(approve)).andExpect(status().isForbidden());
+        mvc.perform(post("/v1/organizations/{o}/applications/{a}/summaries/{s}/review", ORG, UUID.randomUUID(),
+                byRecruiter).with(csrf()).with(user(as(MANAGER)))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(approve))
+                .andExpect(status().isNotFound());
+
+        // An admin may both request and review, but never their own draft.
+        submit(past, INTERVIEWER_2, "More feedback.");
+        String byAdmin = draft(ADMIN);
+        review(ADMIN, byAdmin, approve).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("self_review"));
+        review(ADMIN, byRecruiter, approve).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("summary_outdated"));
+        review(MANAGER, byAdmin, approve).andExpect(status().isOk());
+        assertThat(stored.get(UUID.fromString(byRecruiter)).isDraft()).isTrue();
+    }
+
+    @Test
+    void draftsAreReviewedOnlyAgainstTheFeedbackTheyWereMadeFrom() throws Exception {
+        submit(past, INTERVIEWER, "First feedback.");
+        String old = draft(RECRUITER);
+        submit(past, INTERVIEWER_2, "Second feedback.");
+
+        review(MANAGER, old, "{\"decision\": \"approve\"}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("summary_outdated"));
+        String fresh = draft(RECRUITER);
+        review(MANAGER, fresh, "{\"decision\": \"approve\"}").andExpect(status().isOk());
+        list(MANAGER).andExpect(jsonPath("$.items[*].status").value(contains("approved", "draft")));
+    }
+
+    @Test
+    void aPanelMemberWhoStillOwesFeedbackCannotReviewADraftQuotingThatInterview() throws Exception {
+        Interview upcoming = interview(ORG, APPLICATION, NOW_AT.plusHours(1), MANAGER, INTERVIEWER);
+        storedInterviews.put(upcoming.getId(), upcoming);
+        submit(upcoming, INTERVIEWER, "Early feedback on the panel.");
+        String id = draft(RECRUITER);
+
+        review(MANAGER, id, "{\"decision\": \"approve\"}").andExpect(status().isNotFound());
+        submit(upcoming, MANAGER, "My own feedback.");
+        // Their own submission changed the evidence, so this draft is now outdated rather than hidden.
+        review(MANAGER, id, "{\"decision\": \"approve\"}").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("summary_outdated"));
     }
 }
