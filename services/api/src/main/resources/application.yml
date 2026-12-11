@@ -38,6 +38,19 @@ talentforge:
   demo:
     # Only read with the "demo" profile; see DemoAccountsSeeder.
     password: ${TALENTFORGE_DEMO_PASSWORD:}
+  ai:
+    # Candidate summary drafts: "mock" (deterministic, no API key) or "off" (503).
+    summary-model: ${TALENTFORGE_SUMMARY_MODEL:mock}
+    # Model tokens per organization per UTC day; requests past it get 429.
+    daily-token-budget: ${TALENTFORGE_SUMMARY_DAILY_TOKENS:200000}
+  privacy:
+    # Used until an admin saves a retention policy for the organization.
+    default-application-days: ${TALENTFORGE_RETENTION_APPLICATION_DAYS:365}
+    default-resume-days: ${TALENTFORGE_RETENTION_RESUME_DAYS:180}
+    # Most rows of each kind one run deletes; the next run continues.
+    retention-batch-limit: ${TALENTFORGE_RETENTION_BATCH_LIMIT:1000}
+    # Daily retention for every organization (UTC); "-" turns it off.
+    retention-cron: ${TALENTFORGE_RETENTION_CRON:0 30 3 * * *}
 
 management:
   endpoints:

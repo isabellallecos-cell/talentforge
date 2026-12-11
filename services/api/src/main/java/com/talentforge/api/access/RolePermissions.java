@@ -10,6 +10,7 @@ import static com.talentforge.api.access.Permission.REQUISITIONS_APPROVE;
 import static com.talentforge.api.access.Permission.REQUISITIONS_CREATE;
 import static com.talentforge.api.access.Permission.REQUISITIONS_VIEW;
 import static com.talentforge.api.access.Permission.SCORECARDS_SUBMIT;
+import static com.talentforge.api.access.Permission.SUMMARIES_REVIEW;
 
 import com.talentforge.api.identity.Role;
 import java.util.Collections;
@@ -34,7 +35,7 @@ public final class RolePermissions {
                 CANDIDATES_VIEW, CANDIDATES_MANAGE, INTERVIEWS_VIEW_ASSIGNED));
         MATRIX.put(Role.HIRING_MANAGER, EnumSet.of(
                 REQUISITIONS_VIEW, REQUISITIONS_CREATE, REQUISITIONS_APPROVE,
-                CANDIDATES_VIEW, INTERVIEWS_VIEW_ASSIGNED, SCORECARDS_SUBMIT));
+                CANDIDATES_VIEW, INTERVIEWS_VIEW_ASSIGNED, SCORECARDS_SUBMIT, SUMMARIES_REVIEW));
         // Interviewers only see what they are assigned to and submit their own
         // scorecards; they never browse requisitions or the candidate pool.
         MATRIX.put(Role.INTERVIEWER, EnumSet.of(INTERVIEWS_VIEW_ASSIGNED, SCORECARDS_SUBMIT));
