@@ -23,6 +23,10 @@ import com.talentforge.api.requisition.RequisitionValidationException;
 import com.talentforge.api.requisition.StaleVersionException;
 import com.talentforge.api.scorecard.ScorecardConflictException;
 import com.talentforge.api.scorecard.ScorecardValidationException;
+import com.talentforge.api.summary.InvalidModelOutputException;
+import com.talentforge.api.summary.ModelUnavailableException;
+import com.talentforge.api.summary.SummaryNotFoundException;
+import com.talentforge.api.summary.SummaryRequestException;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -215,5 +219,28 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> invalidScorecard(ScorecardValidationException ex) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
                 .body(new ApiError("validation_failed", "Some fields are invalid.", ex.getFields()));
+    }
+
+    @ExceptionHandler(SummaryNotFoundException.class)
+    ResponseEntity<ApiError> summaryNotFound() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ApiError("not_found", "Summary not found."));
+    }
+
+    @ExceptionHandler(SummaryRequestException.class)
+    ResponseEntity<ApiError> summaryRequest(SummaryRequestException ex) {
+        return ResponseEntity.status(ex.getStatus()).body(new ApiError(ex.getCode(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(ModelUnavailableException.class)
+    ResponseEntity<ApiError> modelUnavailable() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiError("model_unavailable",
+                "The summary model is not available right now. Nothing was saved; try again later."));
+    }
+
+    @ExceptionHandler(InvalidModelOutputException.class)
+    ResponseEntity<ApiError> invalidModelOutput() {
+        // The refusal codes are logged; the output itself is neither stored nor returned.
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(new ApiError("model_output_invalid",
+                "The summary model returned an answer without valid citations. Nothing was saved; try again."));
     }
 }
