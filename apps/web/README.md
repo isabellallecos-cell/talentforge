@@ -10,9 +10,35 @@ Requires Node.js 20.19+ and the API on `http://localhost:8080`
 ```bash
 npm ci
 npm start        # http://localhost:4200, proxies /v1 to the API (proxy.conf.json)
-npm test         # unit tests (Vitest)
+npm test         # unit tests + template accessibility audit (Vitest)
 npm run build
 ```
+
+## Accessibility checks
+
+`src/a11y/template-audit.ts` reads every component template as markup (no
+browser) and `src/a11y/templates.a11y.spec.ts` runs it over all of them in
+`npm test`. A failure names the file, line and rule. Rules:
+
+| Rule | Checks |
+|---|---|
+| `control-label` | Inputs, selects and textareas have a wrapping `<label>`, a `<label for>`, `aria-label` or `aria-labelledby` |
+| `invalid-without-description` | Fields that set `aria-invalid` point to their error text with `aria-describedby` |
+| `reference-target` | Static `aria-describedby`, `aria-labelledby` and `for` ids exist in the same template |
+| `duplicate-id` | Static ids are unique per template |
+| `radio-group-name` | Repeated radios/checkboxes sit in a `<fieldset>` with `<legend>` or a named `role="group"`/`"radiogroup"` |
+| `button-type` | Every `<button>` declares its `type` |
+| `button-name` | Buttons have text or `aria-label` |
+| `link-target` | Links have `href` or `routerLink` (actions are buttons) |
+| `img-alt` | Images have `alt` |
+| `positive-tabindex` | No `tabindex` above 0 |
+| `click-not-interactive` | `(click)` only on buttons, links, form controls or elements with `role` + `tabindex` |
+| `heading-order` | Headings never skip a level downwards; routed pages start with one `<h1>` |
+
+The same spec checks `index.html` (language, zoomable viewport, title) and
+that no stylesheet removes the focus outline except on `main`, which is only
+focused by the skip link. Colour contrast and screen-reader announcements are
+not covered here; they need a browser run.
 
 ## How sign-in works
 
