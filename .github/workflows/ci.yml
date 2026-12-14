@@ -33,6 +33,8 @@ jobs:
         run: pip install ruff==0.17.6
       - name: Ruff (settings in ruff.toml)
         run: ruff check --output-format=github .
+      - name: CI helper script tests
+        run: python -m unittest discover -s scripts -v
 
   backend:
     name: API and worker build, tests and boot check
@@ -64,8 +66,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
-      - name: Build and test
+      - name: Create the integration test database
+        env:
+          PGPASSWORD: ci-only-password
+        run: psql -h 127.0.0.1 -U talentforge -d talentforge -v ON_ERROR_STOP=1 -c 'CREATE DATABASE talentforge_it'
+      - name: Build and test (incl. PostgreSQL integration tests)
+        env:
+          TALENTFORGE_IT_DB_URL: jdbc:postgresql://127.0.0.1:5432/talentforge_it
+          TALENTFORGE_IT_DB_USER: talentforge
+          TALENTFORGE_IT_DB_PASSWORD: ci-only-password
         run: gradle build --no-daemon
+      - name: Integration tests ran and none were skipped
+        run: >-
+          python3 scripts/check_junit_reports.py
+          services/api/build/test-results/test com.talentforge.api.it. 11
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

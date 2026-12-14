@@ -26,6 +26,26 @@ gradle :services:api:test --tests 'com.talentforge.api.it.*'
 
 Redis is not needed. The scheduled retention job is switched off.
 
+Gradle treats `TALENTFORGE_IT_DB_URL`, `_USER` and `_FLYWAY_LOCATIONS` as
+inputs of the test task, so setting or changing them reruns the tests instead
+of reusing an earlier result in which the integration tests were skipped.
+
+## In CI
+
+The `backend` job in `.github/workflows/ci.yml` creates a separate
+`talentforge_it` database on its pgvector PostgreSQL service (the real
+migrations, including `CREATE EXTENSION vector`, run unchanged) and sets the
+variables on `gradle build`. A skipped test still leaves a Gradle build green,
+so the next step runs
+
+```bash
+python scripts/check_junit_reports.py services/api/build/test-results/test com.talentforge.api.it. 11
+```
+
+which fails the job when any integration test was skipped or failed, or when
+fewer than 11 passed. Raise the number when adding integration tests. The
+script's own tests run in the `lint` job (`python -m unittest discover -s scripts`).
+
 Never point these tests at a database with real candidate data: they write
 synthetic organizations, users and applications and do not delete them.
 
