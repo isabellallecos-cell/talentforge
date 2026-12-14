@@ -2,7 +2,7 @@
 
 **Recruitment operations with evidence-backed AI assistance.** TalentForge keeps job requisitions, applications, interviews and scorecards in one consistent workflow. AI drafts summaries grounded in reviewer notes, but people make every hiring decision.
 
-> **Status:** early development, following a 7-week roadmap (see below). The project uses only synthetic data and fictional applicants.
+> **Status:** all weeks of the 7-week roadmap are done (see below); some planned features are still open. The project uses only synthetic data and fictional applicants.
 
 ## The problem
 
@@ -105,10 +105,13 @@ talentforge/
 | Week 4 | **Pipeline & interviews** — Add stage state machine, add pipeline board, add interview scheduling, detect scheduling conflicts | ✅ Done |
 | Week 5 | **Scorecards & metrics** — Add structured scorecards, add feedback form, add funnel analytics endpoint, add recruiting metrics dashboard | ✅ Done |
 | Week 6 | **AI summaries & privacy** — Add candidate summary drafts with mock model and citations, require reviewer approval for summaries, add retention and deletion jobs | ✅ Done |
-| Week 7 | **Release** — Add accessibility checks, add concurrency and security tests, add build and test workflow, add setup guide, demo script and runbooks | Planned |
+| Week 7 | **Release** — Add accessibility checks, add concurrency and security tests, add build and test workflow, add setup guide, demo script and runbooks | ✅ Done |
 
 ## Documentation
 
+- [Setup guide](docs/setup.md)
+- [Demo script](docs/demo.md)
+- [Runbooks](docs/runbooks.md)
 - [Architecture decisions](docs/adr/)
 - [Week 1 acceptance cases](docs/acceptance/week-01-workspace-and-hiring-fixtures.md)
 - [Progress notes](docs/progress/week-01.md)
@@ -117,4 +120,16 @@ talentforge/
 
 ## Getting started
 
-Setup instructions will be added once the first services are in place.
+Requires Docker (Compose v2), Java 21, Gradle 8.14, Node.js 20.19+ and Python 3.11+.
+
+```bash
+cp infra/compose/.env.example infra/compose/.env      # set POSTGRES_PASSWORD and TALENTFORGE_DEMO_PASSWORD
+docker compose -f infra/compose/compose.yaml up -d --wait
+gradle :services:api:bootJar
+set -a; . infra/compose/.env; set +a
+SPRING_PROFILES_ACTIVE=demo java -jar services/api/build/libs/api-0.1.0-SNAPSHOT.jar
+cd apps/web && npm ci && npm start                    # http://localhost:4200
+python3 scripts/demo.py                               # end-to-end demo through the API
+```
+
+The full [setup guide](docs/setup.md) lists the configuration, demo accounts and test commands.
