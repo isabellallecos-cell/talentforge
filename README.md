@@ -113,6 +113,7 @@ talentforge/
 - [Week 1 acceptance cases](docs/acceptance/week-01-workspace-and-hiring-fixtures.md)
 - [Progress notes](docs/progress/week-01.md)
 - [Retention and erasure](docs/privacy.md)
+- [Concurrency and security tests on PostgreSQL](docs/security/integration-tests.md)
 
 ## Getting started
 
