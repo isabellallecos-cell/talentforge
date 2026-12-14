@@ -21,5 +21,15 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        // The PostgreSQL integration tests run only when these are set, so they
+        // are inputs: changing them reruns the tests instead of reusing a result
+        // in which the integration tests were skipped.
+        listOf(
+            "TALENTFORGE_IT_DB_URL",
+            "TALENTFORGE_IT_DB_USER",
+            "TALENTFORGE_IT_FLYWAY_LOCATIONS",
+        ).forEach { name ->
+            inputs.property(name, providers.environmentVariable(name).orElse(""))
+        }
     }
 }
